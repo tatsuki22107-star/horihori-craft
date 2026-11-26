@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#3b2f26">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ほりほり">
+  <title>ほりほりクラフト</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="status-bar">
+      <div class="stat-group">
+        <div class="stat-pill" id="stat-coins-box">
+          <img id="icon-coin" class="pixel-icon" alt="コイン">
+          <div class="stat-text">
+            <span class="stat-label" id="label-coins">コイン</span>
+            <span class="stat-value" id="val-coins">0</span>
+          </div>
+        </div>
+        <div class="stat-pill" id="stat-depth-box">
+          <img id="icon-depth" class="pixel-icon" alt="ふかさ">
+          <div class="stat-text">
+            <span class="stat-label" id="label-depth">ふかさ</span>
+            <span class="stat-value" id="val-depth">0m</span>
+          </div>
+        </div>
+        <div class="stat-pill" id="stat-power-box">
+          <img id="icon-power" class="pixel-icon" alt="ほるちから">
+          <div class="stat-text stat-text-dual">
+            <div class="stat-dual-row">
+              <span class="stat-label" id="label-power">1タップ</span>
+              <span class="stat-value" id="val-power">1</span>
+            </div>
+            <div class="stat-dual-row">
+              <span class="stat-label" id="label-dps">まいびょう</span>
+              <span class="stat-value dps-val" id="val-dps">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="crown-badge" class="crown-badge hidden" aria-label="むりょうたいすう">👑</span>
+        <button type="button" id="btn-open-prestige" class="mc-prestige-btn hidden" aria-label="あたらしいワールド">🌟</button>
+        <button type="button" id="btn-toggle-lang" class="mc-icon-btn" aria-label="もじきりかえ">あ</button>
+        <button type="button" id="btn-toggle-sound" class="mc-icon-btn" aria-label="おときりかえ">
+          <img id="icon-sound" class="pixel-icon" alt="おと">
+        </button>
+        <button type="button" id="btn-open-settings" class="mc-icon-btn" aria-label="せってい">
+          <img id="icon-gear" class="pixel-icon" alt="せってい">
+        </button>
+      </div>
+    </header>
+
+    <div id="debug-panel" class="debug-panel hidden" aria-label="デバッグパネル">
+      <div class="debug-header">
+        <span class="debug-title">🛠 DEBUG</span>
+        <button type="button" id="btn-debug-close" class="debug-close-btn">✕</button>
+      </div>
+      <div class="debug-row">
+        <button type="button" id="btn-debug-autotap" class="debug-btn" data-debug="autotap">自動連打: OFF</button>
+        <button type="button" class="debug-btn active" data-debug="speed" data-speed="1">×1</button>
+        <button type="button" class="debug-btn" data-debug="speed" data-speed="5">×5</button>
+        <button type="button" class="debug-btn" data-debug="speed" data-speed="20">×20</button>
+      </div>
+      <div class="debug-row">
+        <button type="button" class="debug-btn" data-debug="coin-add">+100</button>
+        <button type="button" class="debug-btn" data-debug="coin-mul">×10倍</button>
+        <button type="button" class="debug-btn" data-debug="depth-50">+50m</button>
+        <button type="button" class="debug-btn" data-debug="depth-500">+500m</button>
+        <button type="button" class="debug-btn" data-debug="depth-3995">3995mへ</button>
+      </div>
+      <div class="debug-row">
+        <button type="button" class="debug-btn" data-debug="spawn-tnt">TNT出現</button>
+        <button type="button" class="debug-btn" data-debug="spawn-golden">金リンゴ</button>
+        <button type="button" class="debug-btn" data-debug="spawn-enchanted">エンチャリンゴ</button>
+        <button type="button" class="debug-btn" data-debug="spawn-treasure">おたから発見</button>
+      </div>
+    </div>
+
+    <main id="mining-area">
+      <canvas id="game-canvas"></canvas>
+      <div id="mining-hud">
+        <div id="mission-bar" class="mission-bar">
+          <span id="mission-bar-text" class="mission-bar-text">🎯 いまの もくひょう：ブロックを 1こ ほろう！</span>
+        </div>
+
+        <button type="button" id="btn-open-map" class="hud-goal-card" aria-label="ぼうけんマップ">
+          <div class="hud-goal-top">
+            <span id="biome-badge" class="mc-badge">そうげんのつち</span>
+            <span id="goal-text" class="goal-text">つぎの せかい：いしのどうくつ まで あと 100m</span>
+            <span class="map-chip">🗺</span>
+          </div>
+          <div class="goal-bar-outer">
+            <div id="goal-bar-fill" class="goal-bar-fill"></div>
+          </div>
+          <div id="world-steps" class="world-steps"></div>
+        </button>
+
+        <div class="block-hp-wrap">
+          <div id="block-name" class="block-name">くさブロック</div>
+          <div class="hp-bar-outer">
+            <div id="hp-bar-fill" class="hp-bar-fill"></div>
+            <span id="hp-bar-text" class="hp-bar-text">4 / 4</span>
+          </div>
+        </div>
+
+        <div id="fever-bar" class="fever-bar hidden">
+          <div id="fever-bar-text" class="fever-bar-text">フィーバー ×7</div>
+          <div class="fever-bar-outer">
+            <div id="fever-bar-fill" class="fever-bar-fill"></div>
+          </div>
+        </div>
+
+        <div id="biome-banner" class="biome-banner hidden"></div>
+        <div id="treasure-toast" class="treasure-toast hidden"></div>
+        <div id="tutorial-toast" class="tutorial-toast hidden"></div>
+
+        <div id="tap-hint" class="tap-hint hidden">
+          <span class="finger-bounce">👆</span>
+          <span id="tap-hint-text">ここを たたいて ほろう！</span>
+        </div>
+      </div>
+    </main>
+
+    <section id="bottom-panel">
+      <div id="tab-guide-bubble" class="tab-guide-bubble hidden"></div>
+      <nav id="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="abilities" id="tab-btn-abilities">のうりょく</button>
+        <button type="button" class="tab-btn" data-tab="pickaxe" id="tab-btn-pickaxe">つるはし</button>
+        <button type="button" class="tab-btn" data-tab="helpers" id="tab-btn-helpers">なかま</button>
+        <button type="button" class="tab-btn" data-tab="zukan" id="tab-btn-zukan">ずかん</button>
+      </nav>
+      <div id="tab-content">
+        <div id="panel-abilities" class="tab-panel active"></div>
+        <div id="panel-pickaxe" class="tab-panel"></div>
+        <div id="panel-helpers" class="tab-panel"></div>
+        <div id="panel-zukan" class="tab-panel"></div>
+      </div>
+    </section>
+
+    <div id="intro-overlay" class="intro-overlay hidden" role="dialog" aria-modal="true">
+      <div class="intro-card">
+        <div id="intro-title" class="intro-title">ほりほりクラフト</div>
+        <p id="intro-desc" class="intro-desc">ブロックを ほって ちきゅうの おくへ すすもう！</p>
+        <button type="button" id="btn-start-game" class="mc-start-btn">はじめる！</button>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span id="settings-modal-title" class="modal-title">せってい</span>
+          <button type="button" id="btn-close-settings" class="mc-close-btn">とじる</button>
+        </div>
+        <div id="settings-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="offline-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card offline-card">
+        <div class="modal-header">
+          <span id="offline-modal-title" class="modal-title">おかえりトロッコ！</span>
+        </div>
+        <div class="offline-body">
+          <p id="offline-msg" class="offline-msg"></p>
+          <button type="button" id="btn-offline-cart" class="offline-cart-btn">
+            <img id="icon-offline-cart" class="offline-cart-img" alt="トロッコ">
+          </button>
+          <div id="offline-tap-guide" class="offline-tap-guide"></div>
+          <div id="offline-reward-box" class="offline-reward-box hidden">
+            <div id="offline-reward-amount" class="offline-reward-amount"></div>
+            <div id="offline-reward-blocks" class="offline-reward-blocks"></div>
+            <button type="button" id="btn-offline-done" class="mc-start-btn offline-done-btn">やったー！</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="world-map-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span id="map-modal-title" class="modal-title">7つの せかい ぼうけんマップ</span>
+          <button type="button" id="btn-close-map" class="mc-close-btn">とじる</button>
+        </div>
+        <div id="map-modal-body" class="modal-body map-body"></div>
+      </div>
+    </div>
+
+    <div id="clear-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card clear-card">
+        <div class="modal-header clear-header">
+          <span id="clear-modal-title" class="modal-title">🎉 ゲームクリア！</span>
+        </div>
+        <div class="clear-body">
+          <div id="clear-modal-sub" class="clear-sub">でんせつの コアを はっけんしたよ！</div>
+          <div class="clear-stats">
+            <div class="clear-stat-row">
+              <span id="clear-stat-coins-label">そうかくとくコイン</span>
+              <strong id="clear-stat-coins-val">0</strong>
+            </div>
+            <div class="clear-stat-row">
+              <span id="clear-stat-treasures-label">みつけた おたから</span>
+              <strong id="clear-stat-treasures-val">0 / 30</strong>
+            </div>
+          </div>
+          <button type="button" id="btn-clear-continue" class="mc-start-btn clear-continue-btn">もっと ほりつづける（むげんモード）</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prestige-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card prestige-card">
+        <div class="modal-header">
+          <span id="prestige-modal-title" class="modal-title">🌟 あたらしい ワールドへ</span>
+          <button type="button" id="btn-close-prestige" class="mc-close-btn">とじる</button>
+        </div>
+        <div class="prestige-tabs">
+          <button type="button" class="prestige-tab-btn active" data-ptab="reset" id="ptab-reset">てんせい</button>
+          <button type="button" class="prestige-tab-btn" data-ptab="shop" id="ptab-shop">スターショップ</button>
+        </div>
+        <div id="prestige-modal-body" class="modal-body prestige-body"></div>
+      </div>
+    </div>
+
+    <div id="muryotaisu-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card muryotaisu-card">
+        <div class="modal-header clear-header">
+          <span id="muryotaisu-title" class="modal-title">🌈 でんせつ たっせい！</span>
+        </div>
+        <div class="clear-body">
+          <div id="muryotaisu-sub" class="muryotaisu-sub">むりょうたいすう に とどいたよ！</div>
+          <p id="muryotaisu-desc" class="muryotaisu-desc"></p>
+          <button type="button" id="btn-muryotaisu-ok" class="mc-start-btn">やったー！</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="treasure-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card treasure-modal-card">
+        <div class="modal-header">
+          <span id="treasure-modal-title" class="modal-title">おたから</span>
+          <button type="button" id="btn-close-treasure" class="mc-close-btn">とじる</button>
+        </div>
+        <div class="treasure-modal-body">
+          <div id="treasure-modal-icon-box" class="treasure-modal-icon-box">
+            <img id="treasure-modal-icon" alt="">
+          </div>
+          <div class="treasure-modal-badges">
+            <span id="treasure-modal-rarity" class="treasure-rarity-badge"></span>
+            <span id="treasure-modal-bonus" class="treasure-bonus-badge"></span>
+          </div>
+          <p id="treasure-modal-desc" class="treasure-modal-desc"></p>
+          <p id="treasure-modal-hint" class="treasure-modal-hint"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/data.js"></script>
+  <script src="./js/format.js"></script>
+  <script src="./js/sprites.js"></script>
+  <script src="./js/sound.js"></script>
+  <script src="./js/state.js"></script>
+  <script src="./js/render.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,2037 @@
+window.HoriHori = window.HoriHori || {};
+
+window.HoriHori.UI = (function () {
+  var DATA = window.HoriHori.DATA;
+  var Format = window.HoriHori.Format;
+  var Sprites = window.HoriHori.Sprites;
+  var Sound = window.HoriHori.Sound;
+  var State = window.HoriHori.State;
+  var Render = window.HoriHori.Render;
+  var Engine = window.HoriHori.Engine;
+
+  var activeTab = "abilities";
+  var settingsOpen = false;
+  var mapOpen = false;
+  var clearModalOpen = false;
+  var clearStats = null;
+  var prestigeOpen = false;
+  var prestigeTab = "reset"; // "reset" | "shop"
+  var muryotaisuOpen = false;
+  var confirmReset = false;
+  var confirmResetTimer = null;
+
+  var debugUnlocked = false;
+  var debugPanelOpen = false;
+  var versionTapCount = 0;
+  var versionTapTimer = null;
+
+  var tutorialToastText = "";
+  var tutorialToastTimer = null;
+  var biomeBannerText = "";
+  var biomeBannerTimer = null;
+  var treasureToastText = "";
+  var treasureToastTimer = null;
+  var selectedTreasureId = null;
+  var zukanFilter = "all";
+  var treasureModalId = null;
+
+  var offlineTapsLeft = 3;
+  var offlineClaimedData = null;
+
+  var els = {};
+  var domCache = {
+    abilities: null,
+    pickaxe: null,
+    helpers: null,
+    zukan: null,
+    worldSteps: null,
+    worldMap: null,
+    prestige: null,
+    settings: null
+  };
+  var holdState = {
+    delayTimer: null,
+    intervalTimer: null,
+    btn: null
+  };
+
+  function cacheElements() {
+    els.app = document.getElementById("app");
+    els.miningArea = document.getElementById("mining-area");
+    els.canvas = document.getElementById("game-canvas");
+
+    els.iconCoin = document.getElementById("icon-coin");
+    els.iconDepth = document.getElementById("icon-depth");
+    els.iconPower = document.getElementById("icon-power");
+    els.iconSound = document.getElementById("icon-sound");
+    els.iconGear = document.getElementById("icon-gear");
+
+    els.labelCoins = document.getElementById("label-coins");
+    els.labelDepth = document.getElementById("label-depth");
+    els.labelPower = document.getElementById("label-power");
+    els.labelDps = document.getElementById("label-dps");
+
+    els.valCoins = document.getElementById("val-coins");
+    els.valDepth = document.getElementById("val-depth");
+    els.valPower = document.getElementById("val-power");
+    els.valDps = document.getElementById("val-dps");
+
+    els.crownBadge = document.getElementById("crown-badge");
+    els.btnOpenPrestige = document.getElementById("btn-open-prestige");
+    els.btnToggleLang = document.getElementById("btn-toggle-lang");
+    els.btnToggleSound = document.getElementById("btn-toggle-sound");
+    els.btnOpenSettings = document.getElementById("btn-open-settings");
+
+    els.debugPanel = document.getElementById("debug-panel");
+    els.btnDebugClose = document.getElementById("btn-debug-close");
+    els.btnDebugAutoTap = document.getElementById("btn-debug-autotap");
+    els.debugSpeedBtns = document.querySelectorAll('[data-debug="speed"]');
+
+    els.missionBarText = document.getElementById("mission-bar-text");
+    els.btnOpenMap = document.getElementById("btn-open-map");
+    els.biomeBadge = document.getElementById("biome-badge");
+    els.goalText = document.getElementById("goal-text");
+    els.goalBarFill = document.getElementById("goal-bar-fill");
+    els.worldSteps = document.getElementById("world-steps");
+
+    els.blockName = document.getElementById("block-name");
+    els.hpBarFill = document.getElementById("hp-bar-fill");
+    els.hpBarText = document.getElementById("hp-bar-text");
+
+    els.feverBar = document.getElementById("fever-bar");
+    els.feverBarText = document.getElementById("fever-bar-text");
+    els.feverBarFill = document.getElementById("fever-bar-fill");
+    els.biomeBanner = document.getElementById("biome-banner");
+    els.treasureToast = document.getElementById("treasure-toast");
+
+    els.tutorialToast = document.getElementById("tutorial-toast");
+    els.tapHint = document.getElementById("tap-hint");
+    els.tapHintText = document.getElementById("tap-hint-text");
+
+    els.tabGuideBubble = document.getElementById("tab-guide-bubble");
+
+    els.introOverlay = document.getElementById("intro-overlay");
+    els.introTitle = document.getElementById("intro-title");
+    els.introDesc = document.getElementById("intro-desc");
+    els.btnStartGame = document.getElementById("btn-start-game");
+
+    els.settingsModal = document.getElementById("settings-modal");
+    els.settingsModalTitle = document.getElementById("settings-modal-title");
+    els.btnCloseSettings = document.getElementById("btn-close-settings");
+    els.settingsModalBody = document.getElementById("settings-modal-body");
+
+    els.offlineModal = document.getElementById("offline-modal");
+    els.offlineModalTitle = document.getElementById("offline-modal-title");
+    els.offlineMsg = document.getElementById("offline-msg");
+    els.btnOfflineCart = document.getElementById("btn-offline-cart");
+    els.iconOfflineCart = document.getElementById("icon-offline-cart");
+    els.offlineTapGuide = document.getElementById("offline-tap-guide");
+    els.offlineRewardBox = document.getElementById("offline-reward-box");
+    els.offlineRewardAmount = document.getElementById("offline-reward-amount");
+    els.offlineRewardBlocks = document.getElementById("offline-reward-blocks");
+    els.btnOfflineDone = document.getElementById("btn-offline-done");
+
+    els.worldMapModal = document.getElementById("world-map-modal");
+    els.mapModalTitle = document.getElementById("map-modal-title");
+    els.btnCloseMap = document.getElementById("btn-close-map");
+    els.mapModalBody = document.getElementById("map-modal-body");
+
+    els.clearModal = document.getElementById("clear-modal");
+    els.clearModalTitle = document.getElementById("clear-modal-title");
+    els.clearModalSub = document.getElementById("clear-modal-sub");
+    els.clearStatCoinsLabel = document.getElementById("clear-stat-coins-label");
+    els.clearStatCoinsVal = document.getElementById("clear-stat-coins-val");
+    els.clearStatTreasuresLabel = document.getElementById("clear-stat-treasures-label");
+    els.clearStatTreasuresVal = document.getElementById("clear-stat-treasures-val");
+    els.btnClearContinue = document.getElementById("btn-clear-continue");
+
+    els.prestigeModal = document.getElementById("prestige-modal");
+    els.prestigeModalTitle = document.getElementById("prestige-modal-title");
+    els.btnClosePrestige = document.getElementById("btn-close-prestige");
+    els.ptabReset = document.getElementById("ptab-reset");
+    els.ptabShop = document.getElementById("ptab-shop");
+    els.prestigeTabBtns = document.querySelectorAll(".prestige-tab-btn");
+    els.prestigeModalBody = document.getElementById("prestige-modal-body");
+
+    els.muryotaisuModal = document.getElementById("muryotaisu-modal");
+    els.muryotaisuTitle = document.getElementById("muryotaisu-title");
+    els.muryotaisuSub = document.getElementById("muryotaisu-sub");
+    els.muryotaisuDesc = document.getElementById("muryotaisu-desc");
+    els.btnMuryotaisuOk = document.getElementById("btn-muryotaisu-ok");
+
+    els.treasureModal = document.getElementById("treasure-modal");
+    els.treasureModalTitle = document.getElementById("treasure-modal-title");
+    els.btnCloseTreasure = document.getElementById("btn-close-treasure");
+    els.treasureModalIconBox = document.getElementById("treasure-modal-icon-box");
+    els.treasureModalIcon = document.getElementById("treasure-modal-icon");
+    els.treasureModalRarity = document.getElementById("treasure-modal-rarity");
+    els.treasureModalBonus = document.getElementById("treasure-modal-bonus");
+    els.treasureModalDesc = document.getElementById("treasure-modal-desc");
+    els.treasureModalHint = document.getElementById("treasure-modal-hint");
+
+    els.tabBtns = document.querySelectorAll(".tab-btn");
+    els.tabBtnAbilities = document.getElementById("tab-btn-abilities");
+    els.tabBtnPickaxe = document.getElementById("tab-btn-pickaxe");
+    els.tabBtnHelpers = document.getElementById("tab-btn-helpers");
+    els.tabBtnZukan = document.getElementById("tab-btn-zukan");
+
+    els.tabContent = document.getElementById("tab-content");
+    els.panelAbilities = document.getElementById("panel-abilities");
+    els.panelPickaxe = document.getElementById("panel-pickaxe");
+    els.panelHelpers = document.getElementById("panel-helpers");
+    els.panelZukan = document.getElementById("panel-zukan");
+  }
+
+  function registerServiceWorker() {
+    if ("serviceWorker" in navigator && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
+  }
+
+  function getTextPack(hiraganaMode) {
+    return hiraganaMode ? DATA.UI_TEXT.hira : DATA.UI_TEXT.kanji;
+  }
+
+  function formatDuration(sec, hira) {
+    var days = Math.floor(sec / 86400);
+    if (days >= 1) {
+      return days + (hira ? "にち" : "日");
+    }
+    var hours = Math.floor(sec / 3600);
+    if (hours >= 1) {
+      return hours + (hira ? "じかん" : "時間");
+    }
+    var mins = Math.max(1, Math.floor(sec / 60));
+    return mins + (hira ? "ふん" : "分");
+  }
+
+  function getActiveTutorialGuide(s, t) {
+    var mission = State.getCurrentMission(s);
+    if (!mission || !s.introSeen) {
+      return null;
+    }
+    if (mission.id === "m_break_1") {
+      return { kind: "tap_block" };
+    }
+    if (mission.id === "m_power_1" && s.coins >= State.getAbilityCost("power", 0)) {
+      return {
+        kind: "buy_ability",
+        tab: "abilities",
+        targetId: "power",
+        tabBubble: t.guideTabAbilities,
+        innerGuide: t.guideBuyAbility
+      };
+    }
+    if (mission.id === "m_stone_px" && s.coins >= DATA.PICKAXES[1].cost) {
+      return {
+        kind: "buy_pickaxe",
+        tab: "pickaxe",
+        targetLevel: 1,
+        tabBubble: t.guideTabPickaxe,
+        innerGuide: t.guideBuyStonePx
+      };
+    }
+    if (mission.id === "m_villager_1" && s.coins >= State.getHelperCost("villager", 0)) {
+      return {
+        kind: "buy_helper",
+        tab: "helpers",
+        targetId: "villager",
+        tabBubble: t.guideTabHelpers,
+        innerGuide: t.guideBuyVillager
+      };
+    }
+    return null;
+  }
+
+  function getAbilityStatusText(ab, lv, hira, s) {
+    if (ab.id === "power") {
+      return (hira ? "いりょく: " : "威力: ") + "+" + lv;
+    }
+    if (ab.id === "crit") {
+      var critPct = Math.round(State.getCritChance(s) * 100);
+      if (lv > 100) {
+        var extraMult = Number(((lv - 100) * ab.overflowMultPerLevel).toFixed(1));
+        return (hira ? "いま " : "現在 ") + critPct + "% (ばいりつ+" + extraMult + (hira ? "ばい)" : "倍)");
+      }
+      return (hira ? "いま " : "現在 ") + critPct + "%";
+    }
+    if (ab.id === "sell") {
+      return (hira ? "いま " : "現在 ") + "+" + (lv * 15) + "%";
+    }
+    if (ab.id === "lucky") {
+      var luckyPct = Math.round(State.getLuckyChance(s) * 100);
+      if (lv > 100) {
+        var luckyExtra = Number(((lv - 100) * ab.overflowMultPerLevel).toFixed(1));
+        return (hira ? "いま " : "現在 ") + luckyPct + "% (ばいりつ+" + luckyExtra + (hira ? "ばい)" : "倍)");
+      }
+      return (hira ? "いま " : "現在 ") + luckyPct + "%";
+    }
+    if (ab.id === "combo") {
+      return (hira ? "さいだい " : "最大 ") + "+" + Math.round(State.getComboMaxBonus(s) * 100) + "%";
+    }
+    if (ab.id === "feverDuration") {
+      var durSec = Number((DATA.GOLDEN_APPLE_SEC + lv * ab.ratePerLevel).toFixed(1));
+      return (hira ? "きほん " : "基本 ") + durSec + (hira ? "びょう" : "秒");
+    }
+    if (ab.id === "feverPower") {
+      var gMult = Number((DATA.GOLDEN_APPLE_MULT + lv * ab.goldPerLevel).toFixed(2));
+      var eMult = Number((DATA.ENCHANTED_APPLE_CLICK_MULT + lv * ab.enchPerLevel).toFixed(1));
+      return (hira ? "きん×" : "金×") + gMult + " / エンチャ×" + eMult;
+    }
+    if (ab.id === "appleFreq") {
+      var rng = State.getAppleIntervalRange(s);
+      return (hira ? "いま " : "現在 ") + Number(rng.min.toFixed(1)) + "〜" + Number(rng.max.toFixed(1)) + (hira ? "びょう" : "秒");
+    }
+    if (ab.id === "tntPower") {
+      return (hira ? "かんつう " : "貫通 ") + "+" + State.getTntPierceBonus(s) + (hira ? "こ" : "個");
+    }
+    if (ab.id === "tntFreq") {
+      var tRng = State.getTntBlocksRange(s);
+      return (hira ? "いま " : "現在 ") + tRng.min + "〜" + tRng.max + (hira ? "こ" : "個");
+    }
+    if (ab.id === "treasureRate") {
+      var trPct = Number((State.getTreasureDropChance(s) * 100).toFixed(1));
+      return (hira ? "いま " : "現在 ") + trPct + "%";
+    }
+    if (ab.id === "helperCheer") {
+      return (hira ? "いま " : "現在 ") + "+" + (lv * 10) + "%";
+    }
+    if (ab.id === "synergy") {
+      return (hira ? "いま " : "現在 ") + lv + "%";
+    }
+    if (ab.id === "critDamage") {
+      return (hira ? "かいしん " : "会心 ") + "×" + State.getCritMultiplier(s);
+    }
+    if (ab.id === "hpReduce") {
+      return (hira ? "いま " : "現在 ") + "-" + Math.round(State.getHpReduceRate(s) * 100) + "%";
+    }
+    return "";
+  }
+
+  function getAbilityUnlockText(ab, hira) {
+    if (ab.requiresHelper) {
+      return hira ? "なかまを 1たい やとうと かいほう" : "仲間を1体雇うと解放";
+    }
+    if (ab.unlockDepth) {
+      return (hira ? "ふかさ " : "深さ ") + ab.unlockDepth + (hira ? "m で かいほう" : "m で解放");
+    }
+    return "";
+  }
+
+  function createEl(tag, className) {
+    var el = document.createElement(tag);
+    if (className) {
+      el.className = className;
+    }
+    return el;
+  }
+
+  function ensureAbilitiesDom() {
+    if (domCache.abilities) {
+      return domCache.abilities;
+    }
+    var frag = document.createDocumentFragment();
+    var guideEl = createEl("div", "tutorial-pointer-badge");
+    guideEl.style.display = "none";
+    guideEl.style.order = "-1";
+    frag.appendChild(guideEl);
+
+    var items = [];
+    for (var i = 0; i < DATA.ABILITIES.length; i++) {
+      var ab = DATA.ABILITIES[i];
+      var card = createEl("div", "upgrade-card");
+      var iconBox = createEl("div", "upgrade-icon-box");
+      var img = document.createElement("img");
+      img.alt = "";
+      img.src = Sprites.getSpriteDataUrl(ab.spriteId, 2);
+      iconBox.appendChild(img);
+
+      var info = createEl("div", "upgrade-info");
+      var titleRow = createEl("div", "upgrade-title-row");
+      var nameEl = createEl("span", "upgrade-name");
+      var lvEl = createEl("span", "upgrade-lv-badge");
+      titleRow.appendChild(nameEl);
+      titleRow.appendChild(lvEl);
+
+      var subEl = createEl("div", "upgrade-sub");
+      info.appendChild(titleRow);
+      info.appendChild(subEl);
+
+      var btn = createEl("button", "mc-buy-btn");
+      btn.type = "button";
+      btn.setAttribute("data-ability-id", ab.id);
+
+      card.appendChild(iconBox);
+      card.appendChild(info);
+      card.appendChild(btn);
+      frag.appendChild(card);
+
+      items.push({
+        def: ab,
+        index: i,
+        card: card,
+        nameEl: nameEl,
+        lvEl: lvEl,
+        subEl: subEl,
+        btn: btn
+      });
+    }
+
+    els.panelAbilities.innerHTML = "";
+    els.panelAbilities.appendChild(frag);
+    domCache.abilities = { guideEl: guideEl, items: items };
+    return domCache.abilities;
+  }
+
+  function updateAbilitiesTab(s, t, baseDps, guide) {
+    var cache = ensureAbilitiesDom();
+    var hira = s.settings.hiraganaMode;
+
+    if (guide && guide.kind === "buy_ability") {
+      cache.guideEl.textContent = guide.innerGuide;
+      cache.guideEl.style.display = "";
+    } else {
+      cache.guideEl.style.display = "none";
+    }
+
+    for (var i = 0; i < cache.items.length; i++) {
+      var row = cache.items[i];
+      var ab = row.def;
+      var lv = (s.abilities && s.abilities[ab.id]) || 0;
+      var unlocked = State.isAbilityUnlocked(s, ab.id);
+      var isMax = ab.maxLevel !== null && ab.maxLevel !== undefined && lv >= ab.maxLevel;
+      var cost = State.getAbilityCost(ab.id, lv);
+      var canBuy = unlocked && !isMax && s.coins >= cost;
+      var isTutorialTarget = Boolean(guide && guide.kind === "buy_ability" && ab.id === guide.targetId && canBuy);
+
+      row.card.style.order = unlocked ? String(row.index) : String(100 + row.index);
+      row.card.classList.toggle("is-locked", !unlocked);
+      row.card.classList.toggle("is-next", isTutorialTarget);
+
+      if (!unlocked) {
+        row.nameEl.textContent = "？？？";
+        row.lvEl.textContent = "LOCK";
+        row.subEl.textContent = getAbilityUnlockText(ab, hira);
+        row.subEl.classList.add("locked-text");
+        row.btn.disabled = true;
+        row.btn.textContent = "🔒";
+        row.btn.classList.remove("owned-btn");
+        row.btn.classList.remove("can-buy");
+        row.btn.classList.remove("tutorial-highlight");
+        continue;
+      }
+
+      row.nameEl.textContent = hira ? ab.nameHira : ab.nameKanji;
+      row.lvEl.textContent = "Lv." + lv;
+      var desc = hira ? ab.descHira : ab.descKanji;
+      var statusText = getAbilityStatusText(ab, lv, hira, s);
+      row.subEl.textContent = desc + " / " + statusText;
+      row.subEl.classList.remove("locked-text");
+
+      if (isMax) {
+        row.btn.disabled = true;
+        row.btn.textContent = t.maxLabel;
+        row.btn.classList.add("owned-btn");
+        row.btn.classList.remove("can-buy");
+        row.btn.classList.remove("tutorial-highlight");
+      } else {
+        row.btn.disabled = !canBuy;
+        row.btn.textContent = Format.formatNumber(cost, hira);
+        row.btn.classList.remove("owned-btn");
+        row.btn.classList.toggle("can-buy", canBuy);
+        row.btn.classList.toggle("tutorial-highlight", isTutorialTarget);
+      }
+    }
+  }
+
+  function ensurePickaxeDom() {
+    if (domCache.pickaxe) {
+      return domCache.pickaxe;
+    }
+    var frag = document.createDocumentFragment();
+    var guideEl = createEl("div", "tutorial-pointer-badge");
+    guideEl.style.display = "none";
+    frag.appendChild(guideEl);
+
+    var items = [];
+    for (var i = 0; i < DATA.PICKAXES.length; i++) {
+      var px = DATA.PICKAXES[i];
+      if (px.phase > 2) {
+        continue;
+      }
+      var card = createEl("div", "upgrade-card");
+      var iconBox = createEl("div", "upgrade-icon-box");
+      var img = document.createElement("img");
+      img.alt = "";
+      img.src = Sprites.getSpriteDataUrl(px.spriteId, 2);
+      iconBox.appendChild(img);
+
+      var info = createEl("div", "upgrade-info");
+      var nameEl = createEl("div", "upgrade-name");
+      var subEl = createEl("div", "upgrade-sub");
+      info.appendChild(nameEl);
+      info.appendChild(subEl);
+
+      var btn = createEl("button", "mc-buy-btn");
+      btn.type = "button";
+      btn.setAttribute("data-pickaxe-level", String(px.level));
+
+      card.appendChild(iconBox);
+      card.appendChild(info);
+      card.appendChild(btn);
+      frag.appendChild(card);
+
+      items.push({
+        def: px,
+        card: card,
+        nameEl: nameEl,
+        subEl: subEl,
+        btn: btn
+      });
+    }
+
+    els.panelPickaxe.innerHTML = "";
+    els.panelPickaxe.appendChild(frag);
+    domCache.pickaxe = { guideEl: guideEl, items: items };
+    return domCache.pickaxe;
+  }
+
+  function updatePickaxeTab(s, t, guide) {
+    var cache = ensurePickaxeDom();
+    var hira = s.settings.hiraganaMode;
+
+    if (guide && guide.kind === "buy_pickaxe") {
+      cache.guideEl.textContent = guide.innerGuide;
+      cache.guideEl.style.display = "";
+    } else {
+      cache.guideEl.style.display = "none";
+    }
+
+    for (var i = 0; i < cache.items.length; i++) {
+      var row = cache.items[i];
+      var px = row.def;
+      var isOwned = s.pickaxeLevel >= px.level;
+      var isNext = px.level === s.pickaxeLevel + 1;
+      var canBuy = !isOwned && s.coins >= px.cost;
+      var isTutorialTarget = Boolean(guide && guide.kind === "buy_pickaxe" && px.level === guide.targetLevel && canBuy);
+
+      var multStr = px.multiplier === 2.5 ? "×2.5" : ("×" + Format.formatNumber(px.multiplier, hira));
+      row.nameEl.textContent = hira ? px.nameHira : px.nameKanji;
+      row.subEl.textContent = t.multLabel + ": " + multStr;
+
+      row.card.classList.toggle("is-owned", isOwned);
+      row.card.classList.toggle("is-next", !isOwned && (isNext || isTutorialTarget));
+
+      if (isOwned) {
+        row.btn.disabled = true;
+        row.btn.textContent = t.equipped;
+        row.btn.classList.add("owned-btn");
+        row.btn.classList.remove("can-buy");
+        row.btn.classList.remove("tutorial-highlight");
+      } else {
+        row.btn.disabled = !canBuy;
+        row.btn.textContent = Format.formatNumber(px.cost, hira);
+        row.btn.classList.remove("owned-btn");
+        row.btn.classList.toggle("can-buy", canBuy);
+        row.btn.classList.toggle("tutorial-highlight", isTutorialTarget);
+      }
+    }
+  }
+
+  function ensureHelpersDom() {
+    if (domCache.helpers) {
+      return domCache.helpers;
+    }
+    var frag = document.createDocumentFragment();
+    var guideEl = createEl("div", "tutorial-pointer-badge");
+    guideEl.style.display = "none";
+    frag.appendChild(guideEl);
+
+    var items = [];
+    for (var i = 0; i < DATA.HELPERS.length; i++) {
+      var hd = DATA.HELPERS[i];
+      var card = createEl("div", "upgrade-card");
+      var iconBox = createEl("div", "upgrade-icon-box");
+      var img = document.createElement("img");
+      img.alt = "";
+      img.src = Sprites.getSpriteDataUrl(hd.spriteId, 2);
+      iconBox.appendChild(img);
+
+      var info = createEl("div", "upgrade-info");
+      var titleRow = createEl("div", "upgrade-title-row");
+      var nameEl = createEl("span", "upgrade-name");
+      var lvEl = createEl("span", "upgrade-lv-badge");
+      titleRow.appendChild(nameEl);
+      titleRow.appendChild(lvEl);
+
+      var subEl = createEl("div", "upgrade-sub");
+      var dpsText = document.createTextNode("");
+      var milestoneEl = createEl("span", "milestone-badge");
+      subEl.appendChild(dpsText);
+      subEl.appendChild(milestoneEl);
+
+      info.appendChild(titleRow);
+      info.appendChild(subEl);
+
+      var btn = createEl("button", "mc-buy-btn");
+      btn.type = "button";
+      btn.setAttribute("data-helper-id", hd.id);
+
+      card.appendChild(iconBox);
+      card.appendChild(info);
+      card.appendChild(btn);
+      frag.appendChild(card);
+
+      items.push({
+        def: hd,
+        card: card,
+        nameEl: nameEl,
+        lvEl: lvEl,
+        dpsText: dpsText,
+        milestoneEl: milestoneEl,
+        btn: btn
+      });
+    }
+
+    els.panelHelpers.innerHTML = "";
+    els.panelHelpers.appendChild(frag);
+    domCache.helpers = { guideEl: guideEl, items: items };
+    return domCache.helpers;
+  }
+
+  function updateHelpersTab(s, t, buffs, guide) {
+    var cache = ensureHelpersDom();
+    var hira = s.settings.hiraganaMode;
+
+    if (guide && guide.kind === "buy_helper") {
+      cache.guideEl.textContent = guide.innerGuide;
+      cache.guideEl.style.display = "";
+    } else {
+      cache.guideEl.style.display = "none";
+    }
+
+    var boostLv = State.getPrestigeSkillLevel(s, "helper_boost");
+    var boostFactor = DATA.HELPER_BOOST_MULTS[Math.min(DATA.HELPER_BOOST_MULTS.length - 1, boostLv)];
+
+    for (var i = 0; i < cache.items.length; i++) {
+      var row = cache.items[i];
+      var hd = row.def;
+      var count = (s.helpers && s.helpers[hd.id]) || 0;
+      var cost = State.getHelperCost(hd.id, count);
+      var canBuy = s.coins >= cost;
+      var isTutorialTarget = Boolean(guide && guide.kind === "buy_helper" && hd.id === guide.targetId && canBuy);
+      var mult = State.getHelperMilestoneMultiplier(count, s);
+      var nextRem = State.getHelperNextMilestone(count);
+      var helperDps = count > 0 ? State.getHelperDps(hd.id, s, buffs) : hd.baseDps;
+
+      var multStr = mult > 1 ? (" ×" + Format.formatNumber(mult, hira)) : "";
+      var milestoneText = nextRem !== null
+        ? (t.milestoneNextPrefix + nextRem + (hira ? "たいで " : "体で ") + boostFactor + (hira ? "ばい！" : "倍！"))
+        : ("MAX ×" + Format.formatNumber(mult, hira));
+
+      row.nameEl.textContent = hira ? hd.nameHira : hd.nameKanji;
+      row.lvEl.textContent = count + t.helperCountSuffix + multStr;
+      row.dpsText.nodeValue = t.helperDpsLabel + ": " + Format.formatNumber(helperDps, hira) + "/s ";
+      row.milestoneEl.textContent = milestoneText;
+
+      row.card.classList.toggle("is-owned", count > 0);
+      row.card.classList.toggle("is-next", count === 0 && isTutorialTarget);
+
+      row.btn.disabled = !canBuy;
+      row.btn.textContent = Format.formatNumber(cost, hira);
+      row.btn.classList.toggle("can-buy", canBuy);
+      row.btn.classList.toggle("tutorial-highlight", isTutorialTarget);
+    }
+  }
+
+  function ensureZukanDom() {
+    if (domCache.zukan) {
+      return domCache.zukan;
+    }
+    var frag = document.createDocumentFragment();
+    var summaryEl = createEl("div", "zukan-summary");
+    frag.appendChild(summaryEl);
+
+    var msTargets = [10, 25, 50, 75, 100];
+    var msWrap = createEl("div", "zukan-milestones");
+    var milestones = [];
+    for (var mIdx = 0; mIdx < msTargets.length; mIdx++) {
+      var chip = createEl("span", "zukan-ms-chip");
+      chip.textContent = msTargets[mIdx] + "しゅ";
+      msWrap.appendChild(chip);
+      milestones.push({ target: msTargets[mIdx], el: chip });
+    }
+    frag.appendChild(msWrap);
+
+    var filterDefs = [
+      { id: "all", className: "zukan-filter-btn active" },
+      { id: "found", className: "zukan-filter-btn" },
+      { id: "missing", className: "zukan-filter-btn" }
+    ];
+    var filterWrap = createEl("div", "zukan-filters");
+    var filterBtns = [];
+    for (var fIdx = 0; fIdx < filterDefs.length; fIdx++) {
+      var fBtn = createEl("button", filterDefs[fIdx].className);
+      fBtn.type = "button";
+      fBtn.setAttribute("data-zukan-filter", filterDefs[fIdx].id);
+      filterWrap.appendChild(fBtn);
+      filterBtns.push({ id: filterDefs[fIdx].id, btn: fBtn });
+    }
+    frag.appendChild(filterWrap);
+
+    var detailCard = createEl("div", "zukan-detail-card");
+    var detailIconBox = createEl("div", "zukan-detail-icon");
+    var detailImg = document.createElement("img");
+    detailImg.alt = "";
+    detailIconBox.appendChild(detailImg);
+
+    var detailText = createEl("div", "zukan-detail-text");
+    var detailName = createEl("div", "zukan-detail-name");
+    var detailDesc = createEl("div", "zukan-detail-desc");
+    detailText.appendChild(detailName);
+    detailText.appendChild(detailDesc);
+
+    var detailGuide = createEl("div", "zukan-detail-desc");
+    detailCard.appendChild(detailIconBox);
+    detailCard.appendChild(detailText);
+    detailCard.appendChild(detailGuide);
+    frag.appendChild(detailCard);
+
+    var grid = createEl("div", "zukan-grid");
+    var cells = [];
+    for (var i = 0; i < DATA.TREASURES.length; i++) {
+      var tr = DATA.TREASURES[i];
+      var rarityCls = "rarity-" + (tr.rarity || "common");
+      var cellBtn = createEl("button", "zukan-cell locked " + rarityCls);
+      cellBtn.type = "button";
+      cellBtn.setAttribute("data-treasure-id", tr.id);
+
+      var cImg = document.createElement("img");
+      cImg.alt = "";
+      cImg.src = Sprites.getSpriteDataUrl(tr.spriteId, 2);
+
+      var numSpan = createEl("span", "zukan-cell-num");
+      numSpan.textContent = "#" + (i + 1);
+
+      cellBtn.appendChild(cImg);
+      cellBtn.appendChild(numSpan);
+      grid.appendChild(cellBtn);
+      cells.push({ def: tr, btn: cellBtn });
+    }
+    frag.appendChild(grid);
+
+    els.panelZukan.innerHTML = "";
+    els.panelZukan.appendChild(frag);
+    domCache.zukan = {
+      summaryEl: summaryEl,
+      milestones: milestones,
+      filterBtns: filterBtns,
+      detailIconBox: detailIconBox,
+      detailImg: detailImg,
+      detailText: detailText,
+      detailName: detailName,
+      detailDesc: detailDesc,
+      detailGuide: detailGuide,
+      cells: cells
+    };
+    return domCache.zukan;
+  }
+
+  function updateZukanTab(s, t) {
+    var cache = ensureZukanDom();
+    var hira = s.settings.hiraganaMode;
+    var foundList = Array.isArray(s.treasures) ? s.treasures : [];
+    var count = foundList.length;
+    var bonusPct = State.getTreasureBonusPercent(s);
+
+    cache.summaryEl.textContent = t.zukanSummary.replace("{count}", count).replace("{bonus}", bonusPct);
+
+    for (var mIdx = 0; mIdx < cache.milestones.length; mIdx++) {
+      var ms = cache.milestones[mIdx];
+      ms.el.textContent = ms.target + (hira ? "しゅ" : "種");
+      ms.el.classList.toggle("done", count >= ms.target);
+    }
+
+    for (var fIdx = 0; fIdx < cache.filterBtns.length; fIdx++) {
+      var fb = cache.filterBtns[fIdx];
+      fb.btn.textContent = fb.id === "all" ? t.zukanFilterAll : (fb.id === "found" ? t.zukanFilterFound : t.zukanFilterMissing);
+      fb.btn.classList.toggle("active", zukanFilter === fb.id);
+    }
+
+    var sel = selectedTreasureId ? State.getTreasureDef(selectedTreasureId) : null;
+    if (sel) {
+      var isSelFound = foundList.indexOf(sel.id) !== -1;
+      cache.detailIconBox.style.display = "";
+      cache.detailText.style.display = "";
+      cache.detailGuide.style.display = "none";
+      cache.detailIconBox.classList.toggle("locked", !isSelFound);
+      cache.detailImg.src = Sprites.getSpriteDataUrl(sel.spriteId, 2);
+      cache.detailName.textContent = isSelFound ? (hira ? sel.nameHira : sel.nameKanji) : t.zukanUnknownName;
+      cache.detailDesc.textContent = isSelFound
+        ? (hira ? sel.descHira : sel.descKanji)
+        : getTreasureHintText(sel, t, hira);
+    } else {
+      cache.detailIconBox.style.display = "none";
+      cache.detailText.style.display = "none";
+      cache.detailGuide.style.display = "";
+      cache.detailGuide.textContent = t.zukanTapGuide;
+    }
+
+    for (var i = 0; i < cache.cells.length; i++) {
+      var cell = cache.cells[i];
+      var isFound = foundList.indexOf(cell.def.id) !== -1;
+      var isSel = selectedTreasureId === cell.def.id;
+      var visible = zukanFilter === "all" || (zukanFilter === "found" && isFound) || (zukanFilter === "missing" && !isFound);
+      cell.btn.style.display = visible ? "" : "none";
+      cell.btn.classList.toggle("found", isFound);
+      cell.btn.classList.toggle("locked", !isFound);
+      cell.btn.classList.toggle("selected", isSel);
+    }
+  }
+
+  function ensureWorldStepsDom() {
+    if (domCache.worldSteps) {
+      return domCache.worldSteps;
+    }
+    var frag = document.createDocumentFragment();
+    var dots = [];
+    for (var i = 0; i < DATA.BIOMES.length; i++) {
+      var dot = createEl("span", i === DATA.BIOMES.length - 1 ? "world-step-dot goal-end" : "world-step-dot");
+      frag.appendChild(dot);
+      dots.push({ biome: DATA.BIOMES[i], el: dot });
+    }
+    els.worldSteps.innerHTML = "";
+    els.worldSteps.appendChild(frag);
+    domCache.worldSteps = dots;
+    return domCache.worldSteps;
+  }
+
+  function renderWorldSteps(s, currentBiome) {
+    var dots = ensureWorldStepsDom();
+    for (var i = 0; i < dots.length; i++) {
+      var item = dots[i];
+      var isCurrent = item.biome.id === currentBiome.id;
+      var isDone = !isCurrent && s.depth >= item.biome.minDepth;
+      item.el.classList.toggle("current", isCurrent);
+      item.el.classList.toggle("done", isDone);
+    }
+  }
+
+  function ensureWorldMapDom() {
+    if (domCache.worldMap) {
+      return domCache.worldMap;
+    }
+    var frag = document.createDocumentFragment();
+    var rows = [];
+    for (var i = 0; i < DATA.BIOMES.length; i++) {
+      var row = createEl("div", "map-row");
+      var left = createEl("div", "map-row-left");
+      var nameEl = createEl("span", "map-row-name");
+      var depthEl = createEl("span", "map-row-depth");
+      left.appendChild(nameEl);
+      left.appendChild(depthEl);
+      var statusEl = createEl("span", "map-row-status");
+      row.appendChild(left);
+      row.appendChild(statusEl);
+      frag.appendChild(row);
+      rows.push({ biome: DATA.BIOMES[i], index: i, row: row, nameEl: nameEl, depthEl: depthEl, statusEl: statusEl });
+    }
+    els.mapModalBody.innerHTML = "";
+    els.mapModalBody.appendChild(frag);
+    domCache.worldMap = rows;
+    return domCache.worldMap;
+  }
+
+  function renderWorldMapModal(s, t, currentBiome) {
+    els.mapModalTitle.textContent = t.mapTitle;
+    els.btnCloseMap.textContent = t.closeBtn;
+
+    if (!mapOpen) {
+      els.worldMapModal.classList.add("hidden");
+      return;
+    }
+
+    var rows = ensureWorldMapDom();
+    var hira = s.settings.hiraganaMode;
+    for (var i = 0; i < rows.length; i++) {
+      var item = rows[i];
+      var b = item.biome;
+      var isCur = b.id === currentBiome.id;
+      var isReached = s.depth >= b.minDepth;
+      item.row.classList.toggle("current", isCur);
+      item.row.classList.toggle("reached", !isCur && isReached);
+      item.nameEl.textContent = (item.index + 1) + ". " + (hira ? b.nameHira : b.nameKanji);
+      item.depthEl.textContent = b.minDepth === 4000 ? ("👑 " + t.mapGoalLabel) : (Format.formatNumber(b.minDepth, hira) + "m 〜");
+      item.statusEl.textContent = isCur ? t.mapCurrent : (isReached ? t.mapCleared : t.mapLocked);
+    }
+    els.worldMapModal.classList.remove("hidden");
+  }
+
+  function getTreasureHintText(tr, t, hira) {
+    var b = State.getBiomeById(tr.biomeId);
+    var bName = hira ? b.nameHira : b.nameKanji;
+    if (tr.condition === "tnt") {
+      return t.zukanHintTnt.replace("{biome}", bName);
+    }
+    if (tr.condition === "fever") {
+      return t.zukanHintFever.replace("{biome}", bName);
+    }
+    if (tr.condition === "prestige") {
+      return t.zukanHintPrestige.replace("{biome}", bName);
+    }
+    return t.zukanHintPrefix + bName + t.zukanHintSuffix;
+  }
+
+  function renderTreasureModal(s, t) {
+    if (!treasureModalId) {
+      els.treasureModal.classList.add("hidden");
+      return;
+    }
+    var tr = State.getTreasureDef(treasureModalId);
+    if (!tr) {
+      els.treasureModal.classList.add("hidden");
+      return;
+    }
+    var hira = s.settings.hiraganaMode;
+    var foundList = Array.isArray(s.treasures) ? s.treasures : [];
+    var isFound = foundList.indexOf(tr.id) !== -1;
+    var rDef = (DATA.TREASURE_RARITIES && DATA.TREASURE_RARITIES[tr.rarity]) || { nameHira: "コモン", nameKanji: "コモン", bonus: 0.03, color: "#c5d1de" };
+
+    els.treasureModalTitle.textContent = isFound ? (hira ? tr.nameHira : tr.nameKanji) : t.zukanUnknownName;
+    els.btnCloseTreasure.textContent = t.closeBtn;
+    els.treasureModalIconBox.classList.toggle("locked", !isFound);
+    els.treasureModalIcon.src = Sprites.getSpriteDataUrl(tr.spriteId, 4);
+    els.treasureModalRarity.textContent = hira ? rDef.nameHira : rDef.nameKanji;
+    els.treasureModalRarity.style.color = rDef.color;
+    els.treasureModalBonus.textContent = (hira ? "ぜんぶの ちから +" : "全ての力 +") + Math.round(rDef.bonus * 100) + "%";
+
+    if (isFound) {
+      els.treasureModalDesc.textContent = hira ? tr.descHira : tr.descKanji;
+      els.treasureModalDesc.style.display = "";
+    } else {
+      els.treasureModalDesc.textContent = "";
+      els.treasureModalDesc.style.display = "none";
+    }
+    els.treasureModalHint.textContent = getTreasureHintText(tr, t, hira);
+    els.treasureModal.classList.remove("hidden");
+  }
+
+  function renderClearModal(s, t) {
+    if (!clearModalOpen) {
+      els.clearModal.classList.add("hidden");
+      return;
+    }
+    var hira = s.settings.hiraganaMode;
+    var stats = clearStats || { totalEarned: s.totalEarned, treasures: (s.treasures || []).length };
+    els.clearModalTitle.textContent = t.clearTitle;
+    els.clearModalSub.textContent = t.clearSub;
+    els.clearStatCoinsLabel.textContent = t.clearStatCoins;
+    els.clearStatCoinsVal.textContent = Format.formatNumber(stats.totalEarned, hira);
+    els.clearStatTreasuresLabel.textContent = t.clearStatTreasures;
+    els.clearStatTreasuresVal.textContent = stats.treasures + " / " + DATA.TREASURES.length;
+    els.btnClearContinue.textContent = t.clearContinueBtn;
+    els.clearModal.classList.remove("hidden");
+  }
+
+  function makePrestigeSummaryRow() {
+    var row = createEl("div", "prestige-summary-row");
+    var labelEl = document.createElement("span");
+    var valEl = document.createElement("strong");
+    row.appendChild(labelEl);
+    row.appendChild(valEl);
+    return { row: row, labelEl: labelEl, valEl: valEl };
+  }
+
+  function ensurePrestigeDom() {
+    if (domCache.prestige) {
+      return domCache.prestige;
+    }
+    var frag = document.createDocumentFragment();
+
+    var resetView = createEl("div");
+    resetView.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+    var subEl = createEl("div", "prestige-sub");
+    var summaryReset = createEl("div", "prestige-summary-box");
+    var gainRow = makePrestigeSummaryRow();
+    var resetStarsRow = makePrestigeSummaryRow();
+    var resetBonusRow = makePrestigeSummaryRow();
+    summaryReset.appendChild(gainRow.row);
+    summaryReset.appendChild(resetStarsRow.row);
+    summaryReset.appendChild(resetBonusRow.row);
+
+    var resetBox = createEl("div", "prestige-box-reset");
+    var resetTitleEl = document.createElement("strong");
+    var resetItemsNode = document.createTextNode("");
+    resetBox.appendChild(resetTitleEl);
+    resetBox.appendChild(resetItemsNode);
+
+    var keepBox = createEl("div", "prestige-box-keep");
+    var keepTitleEl = document.createElement("strong");
+    var keepItemsNode = document.createTextNode("");
+    keepBox.appendChild(keepTitleEl);
+    keepBox.appendChild(keepItemsNode);
+
+    var needMsgEl = createEl("div", "prestige-need-msg");
+    var doBtn = createEl("button", "mc-start-btn prestige-do-btn");
+    doBtn.type = "button";
+    doBtn.id = "btn-do-prestige";
+
+    resetView.appendChild(subEl);
+    resetView.appendChild(summaryReset);
+    resetView.appendChild(resetBox);
+    resetView.appendChild(keepBox);
+    resetView.appendChild(needMsgEl);
+    resetView.appendChild(doBtn);
+
+    var shopView = createEl("div");
+    shopView.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+    var summaryShop = createEl("div", "prestige-summary-box");
+    var shopStarsRow = makePrestigeSummaryRow();
+    var shopBonusRow = makePrestigeSummaryRow();
+    summaryShop.appendChild(shopStarsRow.row);
+    summaryShop.appendChild(shopBonusRow.row);
+    shopView.appendChild(summaryShop);
+
+    var skillItems = [];
+    for (var i = 0; i < DATA.PRESTIGE_SKILLS.length; i++) {
+      var sk = DATA.PRESTIGE_SKILLS[i];
+      var card = createEl("div", "upgrade-card");
+      var info = createEl("div", "upgrade-info");
+      var titleRow = createEl("div", "upgrade-title-row");
+      var nameEl = createEl("span", "upgrade-name");
+      var lvEl = createEl("span", "upgrade-lv-badge");
+      titleRow.appendChild(nameEl);
+      titleRow.appendChild(lvEl);
+
+      var sSubEl = createEl("div", "upgrade-sub");
+      info.appendChild(titleRow);
+      info.appendChild(sSubEl);
+
+      var skBtn = createEl("button", "mc-buy-btn");
+      skBtn.type = "button";
+      skBtn.setAttribute("data-pskill-id", sk.id);
+
+      card.appendChild(info);
+      card.appendChild(skBtn);
+      shopView.appendChild(card);
+
+      skillItems.push({ def: sk, card: card, nameEl: nameEl, lvEl: lvEl, subEl: sSubEl, btn: skBtn });
+    }
+
+    frag.appendChild(resetView);
+    frag.appendChild(shopView);
+    els.prestigeModalBody.innerHTML = "";
+    els.prestigeModalBody.appendChild(frag);
+
+    domCache.prestige = {
+      resetView: resetView,
+      subEl: subEl,
+      gainRow: gainRow,
+      resetStarsRow: resetStarsRow,
+      resetBonusRow: resetBonusRow,
+      resetTitleEl: resetTitleEl,
+      resetItemsNode: resetItemsNode,
+      keepTitleEl: keepTitleEl,
+      keepItemsNode: keepItemsNode,
+      needMsgEl: needMsgEl,
+      doBtn: doBtn,
+      shopView: shopView,
+      shopStarsRow: shopStarsRow,
+      shopBonusRow: shopBonusRow,
+      skillItems: skillItems
+    };
+    return domCache.prestige;
+  }
+
+  function renderPrestigeModal(s, t) {
+    els.prestigeModalTitle.textContent = t.prestigeTitle;
+    els.btnClosePrestige.textContent = t.closeBtn;
+    els.ptabReset.textContent = t.prestigeTabReset;
+    els.ptabShop.textContent = t.prestigeTabShop;
+
+    for (var tb = 0; tb < els.prestigeTabBtns.length; tb++) {
+      var btn = els.prestigeTabBtns[tb];
+      btn.classList.toggle("active", btn.getAttribute("data-ptab") === prestigeTab);
+    }
+
+    if (!prestigeOpen) {
+      els.prestigeModal.classList.add("hidden");
+      return;
+    }
+
+    var cache = ensurePrestigeDom();
+    var hira = s.settings.hiraganaMode;
+    var gained = State.calcPendingNetherStars(s);
+    var curStars = (s.prestige && s.prestige.netherStars) || 0;
+    var mult = State.getPrestigeMultiplier(s);
+
+    if (prestigeTab === "reset") {
+      cache.resetView.style.display = "flex";
+      cache.shopView.style.display = "none";
+
+      cache.subEl.textContent = t.prestigeSub;
+      cache.gainRow.labelEl.textContent = t.prestigeGainLabel;
+      cache.gainRow.valEl.textContent = "🌟 +" + Format.formatNumber(gained, hira);
+      cache.resetStarsRow.labelEl.textContent = t.prestigeCurStars;
+      cache.resetStarsRow.valEl.textContent = "🌟 " + Format.formatNumber(curStars, hira);
+      cache.resetBonusRow.labelEl.textContent = t.prestigeTotalBonus;
+      cache.resetBonusRow.valEl.textContent = "×" + Format.formatNumber(mult, hira);
+
+      cache.resetTitleEl.textContent = t.prestigeResetTitle;
+      cache.resetItemsNode.nodeValue = t.prestigeResetItems;
+      cache.keepTitleEl.textContent = t.prestigeKeepTitle;
+      cache.keepItemsNode.nodeValue = t.prestigeKeepItems;
+
+      cache.needMsgEl.textContent = t.prestigeNeedMore;
+      cache.needMsgEl.style.display = gained <= 0 ? "" : "none";
+      cache.doBtn.disabled = gained <= 0;
+      cache.doBtn.textContent = t.prestigeDoBtn;
+    } else {
+      cache.resetView.style.display = "none";
+      cache.shopView.style.display = "flex";
+
+      cache.shopStarsRow.labelEl.textContent = t.prestigeCurStars;
+      cache.shopStarsRow.valEl.textContent = "🌟 " + Format.formatNumber(curStars, hira);
+      cache.shopBonusRow.labelEl.textContent = t.prestigeTotalBonus;
+      cache.shopBonusRow.valEl.textContent = "×" + Format.formatNumber(mult, hira);
+
+      for (var i = 0; i < cache.skillItems.length; i++) {
+        var row = cache.skillItems[i];
+        var sk = row.def;
+        var lv = State.getPrestigeSkillLevel(s, sk.id);
+        var isMax = lv >= sk.maxLevel;
+        var isLocked = Boolean(sk.requiresClear && !s.gameCleared);
+        var cost = State.getPrestigeSkillCost(sk.id, lv);
+        var canBuy = !isLocked && !isMax && curStars >= cost;
+
+        row.card.classList.toggle("is-owned", lv > 0);
+        row.nameEl.textContent = hira ? sk.nameHira : sk.nameKanji;
+        row.lvEl.textContent = "Lv." + lv + "/" + sk.maxLevel;
+        row.subEl.textContent = isLocked ? t.voidStoneLock : (hira ? sk.descHira : sk.descKanji);
+        row.subEl.classList.toggle("locked-text", isLocked);
+
+        if (isMax) {
+          row.btn.disabled = true;
+          row.btn.textContent = t.maxLabel;
+          row.btn.classList.add("owned-btn");
+          row.btn.classList.remove("can-buy");
+        } else {
+          row.btn.disabled = !canBuy;
+          row.btn.textContent = "🌟 " + Format.formatNumber(cost, hira);
+          row.btn.classList.remove("owned-btn");
+          row.btn.classList.toggle("can-buy", canBuy);
+        }
+      }
+    }
+
+    els.prestigeModal.classList.remove("hidden");
+  }
+
+  function renderMuryotaisuModal(t) {
+    if (!muryotaisuOpen) {
+      els.muryotaisuModal.classList.add("hidden");
+      return;
+    }
+    els.muryotaisuTitle.textContent = t.muryotaisuTitle;
+    els.muryotaisuSub.textContent = t.muryotaisuSub;
+    els.muryotaisuDesc.textContent = t.muryotaisuDesc;
+    els.btnMuryotaisuOk.textContent = t.muryotaisuBtn;
+    els.muryotaisuModal.classList.remove("hidden");
+  }
+
+  function makeSettingRow(btnClass, actionKey) {
+    var row = createEl("div", "setting-row");
+    var titleEl = createEl("span", "setting-title");
+    var btn = createEl("button", btnClass);
+    btn.type = "button";
+    btn.setAttribute("data-setting", actionKey);
+    row.appendChild(titleEl);
+    row.appendChild(btn);
+    return { row: row, titleEl: titleEl, btn: btn };
+  }
+
+  function ensureSettingsDom() {
+    if (domCache.settings) {
+      return domCache.settings;
+    }
+    var frag = document.createDocumentFragment();
+    var soundRow = makeSettingRow("mc-action-btn", "sound");
+    var langRow = makeSettingRow("mc-action-btn", "lang");
+    var resetRow = makeSettingRow("mc-action-btn danger", "reset");
+    var debugRow = makeSettingRow("mc-action-btn", "toggle-debug");
+    debugRow.titleEl.textContent = "デバッグパネル";
+
+    var versionRow = createEl("div", "setting-version-row");
+    var versionBtn = createEl("button", "version-tap-btn");
+    versionBtn.type = "button";
+    versionBtn.setAttribute("data-setting", "version");
+    versionBtn.textContent = "v1.0";
+    versionRow.appendChild(versionBtn);
+
+    frag.appendChild(soundRow.row);
+    frag.appendChild(langRow.row);
+    frag.appendChild(resetRow.row);
+    frag.appendChild(debugRow.row);
+    frag.appendChild(versionRow);
+
+    els.settingsModalBody.innerHTML = "";
+    els.settingsModalBody.appendChild(frag);
+
+    domCache.settings = {
+      soundRow: soundRow,
+      langRow: langRow,
+      resetRow: resetRow,
+      debugRow: debugRow,
+      versionBtn: versionBtn
+    };
+    return domCache.settings;
+  }
+
+  function renderSettingsModal(s, t) {
+    els.settingsModalTitle.textContent = t.settingsTitle;
+    els.btnCloseSettings.textContent = t.closeBtn;
+
+    if (!settingsOpen) {
+      els.settingsModal.classList.add("hidden");
+      return;
+    }
+
+    var cache = ensureSettingsDom();
+    cache.soundRow.titleEl.textContent = t.soundLabel;
+    cache.soundRow.btn.textContent = s.settings.sound ? t.soundOn : t.soundOff;
+    cache.langRow.titleEl.textContent = t.langLabel;
+    cache.langRow.btn.textContent = t.langValue;
+    cache.resetRow.titleEl.textContent = t.resetLabel;
+    cache.resetRow.btn.textContent = confirmReset ? t.resetConfirmBtn : t.resetBtn;
+    cache.debugRow.row.style.display = debugUnlocked ? "" : "none";
+    cache.debugRow.btn.textContent = debugPanelOpen ? "ON" : "OFF";
+
+    els.settingsModal.classList.remove("hidden");
+  }
+
+  function renderDebugPanel() {
+    els.debugPanel.classList.toggle("hidden", !debugPanelOpen);
+    if (!debugPanelOpen) {
+      return;
+    }
+    var dbg = Engine.getDebugState();
+    els.btnDebugAutoTap.textContent = "自動連打: " + (dbg.autoTap ? "ON" : "OFF");
+    els.btnDebugAutoTap.classList.toggle("active", dbg.autoTap);
+
+    for (var i = 0; i < els.debugSpeedBtns.length; i++) {
+      var sBtn = els.debugSpeedBtns[i];
+      var sp = parseInt(sBtn.getAttribute("data-speed"), 10);
+      sBtn.classList.toggle("active", sp === dbg.speedMult);
+    }
+  }
+
+  function renderOfflineModal(s, t) {
+    var pending = Engine.getPendingOfflineReward();
+    var hira = s.settings.hiraganaMode;
+
+    if (!s.introSeen || (!pending && !offlineClaimedData)) {
+      els.offlineModal.classList.add("hidden");
+      return;
+    }
+
+    els.offlineModal.classList.remove("hidden");
+    els.offlineModalTitle.textContent = t.offlineTitle;
+    els.iconOfflineCart.src = Sprites.getSpriteDataUrl("helper_minecart", 4);
+
+    if (offlineClaimedData) {
+      els.offlineMsg.textContent = t.offlineOpenedMsg;
+      els.btnOfflineCart.classList.add("hidden");
+      els.offlineTapGuide.classList.add("hidden");
+      els.offlineRewardBox.classList.remove("hidden");
+      els.offlineRewardAmount.textContent = "+" + Format.formatNumber(offlineClaimedData.coins, hira) + " " + t.coins;
+      els.offlineRewardBlocks.textContent = Format.formatNumber(offlineClaimedData.blocks, hira) + (hira ? "ブロック ほったよ！" : "ブロック掘ったよ！");
+      els.btnOfflineDone.textContent = t.offlineCollectBtn;
+    } else {
+      var durStr = formatDuration(pending.elapsedSec, hira);
+      els.offlineMsg.textContent = durStr + t.offlineMsgSuffix;
+      els.btnOfflineCart.classList.remove("hidden");
+      els.offlineTapGuide.classList.remove("hidden");
+      els.offlineTapGuide.textContent = t.offlineTapGuidePrefix + offlineTapsLeft + t.offlineTapGuideSuffix;
+      els.offlineRewardBox.classList.add("hidden");
+    }
+  }
+
+  function showTutorialToast(msg, durationMs) {
+    tutorialToastText = msg;
+    if (tutorialToastTimer) {
+      clearTimeout(tutorialToastTimer);
+    }
+    tutorialToastTimer = setTimeout(function () {
+      tutorialToastTimer = null;
+      tutorialToastText = "";
+      updateUI();
+    }, durationMs || 3000);
+  }
+
+  function processEngineEvents(t, hira) {
+    var events = Engine.consumeEvents();
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i];
+      if (ev.type === "new_biome") {
+        var bName = hira ? ev.payload.nameHira : ev.payload.nameKanji;
+        biomeBannerText = t.newBiomeBanner.replace("{name}", bName);
+        if (biomeBannerTimer) {
+          clearTimeout(biomeBannerTimer);
+        }
+        biomeBannerTimer = setTimeout(function () {
+          biomeBannerTimer = null;
+          biomeBannerText = "";
+          updateUI();
+        }, 3200);
+      } else if (ev.type === "treasure_found") {
+        var trName = hira ? ev.payload.nameHira : ev.payload.nameKanji;
+        var rDef = DATA.TREASURE_RARITIES && DATA.TREASURE_RARITIES[ev.payload.rarity];
+        var trBonusPct = rDef ? Math.round(rDef.bonus * 100) : 10;
+        treasureToastText = t.treasureToast.replace("{name}", trName).replace("{bonus}", String(trBonusPct));
+        if (treasureToastTimer) {
+          clearTimeout(treasureToastTimer);
+        }
+        treasureToastTimer = setTimeout(function () {
+          treasureToastTimer = null;
+          treasureToastText = "";
+          updateUI();
+        }, 3600);
+      } else if (ev.type === "mission_cleared") {
+        var m = ev.payload;
+        var customMsg = hira ? m.clearMsgHira : m.clearMsgKanji;
+        var rewardStr = Format.formatNumber(m.reward, hira);
+        var toastMsg = customMsg
+          ? (customMsg + (m.reward > 0 ? " (+" + rewardStr + ")" : ""))
+          : t.missionClearToast.replace("{reward}", rewardStr);
+        showTutorialToast(toastMsg, 3200);
+      } else if (ev.type === "prestige_unlocked") {
+        showTutorialToast(t.prestigeUnlockedToast, 4000);
+      } else if (ev.type === "game_cleared") {
+        clearStats = ev.payload;
+        clearModalOpen = true;
+      } else if (ev.type === "muryotaisu_reached") {
+        muryotaisuOpen = true;
+      }
+    }
+  }
+
+  function updateFeverUI(buffs, t, s) {
+    var hasGold = buffs.goldenRemain > 0;
+    var hasEnch = buffs.enchantedRemain > 0;
+
+    els.miningArea.classList.toggle("fever-gold", hasGold && !hasEnch);
+    els.miningArea.classList.toggle("fever-rainbow", hasEnch);
+
+    if (!hasGold && !hasEnch) {
+      els.feverBar.classList.add("hidden");
+      return;
+    }
+
+    els.feverBar.classList.remove("hidden");
+    els.feverBar.classList.toggle("rainbow", hasEnch);
+
+    var fever = State.getFeverStats(s);
+    var gSecStr = buffs.goldenRemain.toFixed(1);
+    var eSecStr = buffs.enchantedRemain.toFixed(1);
+    var formatMult = function (val) {
+      return val < 10000 ? String(Number(val.toFixed(2))) : Format.formatNumber(val, s.settings.hiraganaMode);
+    };
+
+    if (hasGold && hasEnch) {
+      var totalMult = formatMult(fever.goldMult * fever.enchMult);
+      els.feverBarText.textContent = "ミラクル ×" + totalMult + "！（×" + formatMult(fever.goldMult) + ":" + gSecStr + "s / ×" + formatMult(fever.enchMult) + ":" + eSecStr + "s）";
+      els.feverBarFill.style.width = Math.min(100, (buffs.enchantedRemain / fever.enchSec) * 100).toFixed(1) + "%";
+    } else if (hasEnch) {
+      els.feverBarText.textContent = (s.settings.hiraganaMode ? "ちょうフィーバー ×" : "超フィーバー ×") + formatMult(fever.enchMult) + (s.settings.hiraganaMode ? "（のこり " + eSecStr + "びょう）" : "（残り " + eSecStr + "秒）");
+      els.feverBarFill.style.width = Math.min(100, (buffs.enchantedRemain / fever.enchSec) * 100).toFixed(1) + "%";
+    } else {
+      els.feverBarText.textContent = "フィーバー ×" + formatMult(fever.goldMult) + (s.settings.hiraganaMode ? "（のこり " + gSecStr + "びょう）" : "（残り " + gSecStr + "秒）");
+      els.feverBarFill.style.width = Math.min(100, (buffs.goldenRemain / fever.goldSec) * 100).toFixed(1) + "%";
+    }
+  }
+
+  function updateTutorialAndMissionUI(s, t, guide, eventName) {
+    els.introTitle.textContent = t.title;
+    els.introDesc.textContent = t.introDesc;
+    els.btnStartGame.textContent = t.startBtn;
+
+    if (!s.introSeen) {
+      els.introOverlay.classList.remove("hidden");
+    } else {
+      els.introOverlay.classList.add("hidden");
+    }
+
+    if (eventName === "game_reset") {
+      offlineTapsLeft = 3;
+      offlineClaimedData = null;
+      selectedTreasureId = null;
+      clearModalOpen = false;
+      clearStats = null;
+      prestigeOpen = false;
+      muryotaisuOpen = false;
+      mapOpen = false;
+      biomeBannerText = "";
+      treasureToastText = "";
+      tutorialToastText = "";
+      if (tutorialToastTimer) {
+        clearTimeout(tutorialToastTimer);
+        tutorialToastTimer = null;
+      }
+    }
+
+    var hira = s.settings.hiraganaMode;
+    var curMission = State.getCurrentMission(s);
+    if (curMission) {
+      var mText = hira ? curMission.textHira : curMission.textKanji;
+      els.missionBarText.textContent = t.missionPrefix + mText;
+    } else {
+      els.missionBarText.textContent = t.missionInfinite;
+    }
+
+    els.tapHintText.textContent = t.tapHint;
+    if (guide && guide.kind === "tap_block") {
+      els.tapHint.classList.remove("hidden");
+    } else {
+      els.tapHint.classList.add("hidden");
+    }
+
+    if (guide && guide.tab && activeTab !== guide.tab) {
+      els.tabGuideBubble.textContent = guide.tabBubble;
+      els.tabGuideBubble.classList.remove("hidden");
+    } else {
+      els.tabGuideBubble.classList.add("hidden");
+    }
+
+    if (tutorialToastText) {
+      els.tutorialToast.textContent = tutorialToastText;
+      els.tutorialToast.classList.remove("hidden");
+    } else {
+      els.tutorialToast.classList.add("hidden");
+    }
+  }
+
+  function updateTabBadges(s, guide) {
+    var showAbilities = activeTab !== "abilities" && State.canBuyAnyAbility(s);
+    var showPickaxe = activeTab !== "pickaxe" && State.canBuyAnyPickaxe(s);
+    var showHelpers = activeTab !== "helpers" && State.canBuyAnyHelper(s);
+    var showZukan = activeTab !== "zukan" && Boolean(s.hasUnreadTreasure);
+
+    els.tabBtnAbilities.classList.toggle("has-badge", showAbilities);
+    els.tabBtnPickaxe.classList.toggle("has-badge", showPickaxe);
+    els.tabBtnHelpers.classList.toggle("has-badge", showHelpers);
+    els.tabBtnZukan.classList.toggle("has-badge", showZukan);
+
+    var pulseTab = (guide && guide.tab && activeTab !== guide.tab) ? guide.tab : null;
+    els.tabBtnAbilities.classList.toggle("tab-tutorial-pulse", pulseTab === "abilities");
+    els.tabBtnPickaxe.classList.toggle("tab-tutorial-pulse", pulseTab === "pickaxe");
+    els.tabBtnHelpers.classList.toggle("tab-tutorial-pulse", pulseTab === "helpers");
+  }
+
+  function updateUI(eventName) {
+    var s = State.get();
+    var hira = s.settings.hiraganaMode;
+    var t = getTextPack(hira);
+    var buffs = Engine.getActiveBuffs();
+    var tnt = Engine.getTntState();
+    var baseDps = State.getBaseDps(s);
+    var totalDps = State.getDps(s, buffs);
+
+    processEngineEvents(t, hira);
+
+    var guide = getActiveTutorialGuide(s, t);
+
+    // 静的アイコン更新
+    els.iconCoin.src = Sprites.getSpriteDataUrl("coin", 2);
+    els.iconDepth.src = Sprites.getSpriteDataUrl("depth", 2);
+    els.iconPower.src = Sprites.getSpriteDataUrl("pickaxe_" + s.pickaxeLevel, 2);
+    els.iconSound.src = Sprites.getSpriteDataUrl(s.settings.sound ? "sound_on" : "sound_off", 2);
+    els.iconGear.src = Sprites.getSpriteDataUrl("gear", 2);
+
+    // ヘッダー転生ボタン＆王冠バッジ
+    els.crownBadge.classList.toggle("hidden", !s.muryotaisuReached);
+    els.btnOpenPrestige.classList.toggle("hidden", !State.isPrestigeUnlocked(s));
+    els.btnOpenPrestige.textContent = "🌟";
+
+    // ステータスバー
+    els.labelCoins.textContent = t.coins;
+    els.labelDepth.textContent = t.depth;
+    els.labelPower.textContent = t.power;
+    els.labelDps.textContent = t.dps;
+
+    els.valCoins.textContent = Format.formatNumber(s.coins, hira);
+    els.valDepth.textContent = Format.formatNumber(s.depth, hira) + "m";
+    els.valPower.textContent = Format.formatNumber(State.getClickPower(s, buffs, Engine.getComboCount()), hira);
+    els.valDps.textContent = Format.formatNumber(totalDps, hira) + "/s";
+    els.btnToggleLang.textContent = t.langShort;
+
+    // 常設「つぎの もくひょう」エリア＋7ワールドステップ
+    var biomeDef = State.getBiomeForDepth(s.depth);
+    var nextBiome = State.getNextBiome(s.depth);
+    els.biomeBadge.textContent = hira ? biomeDef.nameHira : biomeDef.nameKanji;
+    renderWorldSteps(s, biomeDef);
+
+    if (nextBiome) {
+      var remain = Math.max(0, nextBiome.minDepth - s.depth);
+      var span = Math.max(1, nextBiome.minDepth - biomeDef.minDepth);
+      var progress = Math.max(0, Math.min(100, ((s.depth - biomeDef.minDepth) / span) * 100));
+      var nextName = hira ? nextBiome.nameHira : nextBiome.nameKanji;
+      els.goalText.textContent = t.nextWorldPrefix + nextName + t.nextWorldSuffix + Format.formatNumber(remain, hira) + "m";
+      els.goalBarFill.style.width = progress.toFixed(1) + "%";
+    } else {
+      els.goalText.textContent = t.maxWorldGoal;
+      els.goalBarFill.style.width = "100%";
+    }
+
+    // ブロック名＆HPバー
+    var blockDef = State.getBlockForDepth(s.depth);
+    var maxHp = State.getBlockMaxHp(s.depth, s);
+
+    if (tnt && tnt.active) {
+      var leftHits = Math.max(1, DATA.TNT_HITS_NEEDED - tnt.hits);
+      els.blockName.textContent = t.tntName.replace("{n}", leftHits);
+      els.hpBarFill.style.width = ((leftHits / DATA.TNT_HITS_NEEDED) * 100).toFixed(1) + "%";
+      els.hpBarFill.classList.add("low");
+      els.hpBarText.textContent = "TNT " + tnt.hits + " / " + DATA.TNT_HITS_NEEDED;
+    } else {
+      var ratio = Math.max(0, Math.min(100, (s.currentBlockHp / maxHp) * 100));
+      els.blockName.textContent = hira ? blockDef.nameHira : blockDef.nameKanji;
+      els.hpBarFill.style.width = ratio.toFixed(1) + "%";
+      if (ratio <= 25) {
+        els.hpBarFill.classList.add("low");
+      } else {
+        els.hpBarFill.classList.remove("low");
+      }
+      els.hpBarText.textContent = Format.formatNumber(s.currentBlockHp, hira) + " / " + Format.formatNumber(maxHp, hira);
+    }
+
+    // フィーバー・新世界バナー・おたからトースト
+    updateFeverUI(buffs, t, s);
+    if (biomeBannerText) {
+      els.biomeBanner.textContent = biomeBannerText;
+      els.biomeBanner.classList.remove("hidden");
+    } else {
+      els.biomeBanner.classList.add("hidden");
+    }
+
+    if (treasureToastText) {
+      els.treasureToast.textContent = treasureToastText;
+      els.treasureToast.classList.remove("hidden");
+    } else {
+      els.treasureToast.classList.add("hidden");
+    }
+
+    // チュートリアル＆ミッション＆モーダル
+    updateTutorialAndMissionUI(s, t, guide, eventName);
+    renderOfflineModal(s, t);
+    renderWorldMapModal(s, t, biomeDef);
+    renderClearModal(s, t);
+    renderPrestigeModal(s, t);
+    renderMuryotaisuModal(t);
+    renderTreasureModal(s, t);
+
+    // タブ文字＆通知バッジ
+    els.tabBtnAbilities.textContent = t.tabAbilities;
+    els.tabBtnPickaxe.textContent = t.tabPickaxe;
+    els.tabBtnHelpers.textContent = t.tabHelpers;
+    els.tabBtnZukan.textContent = t.tabZukan;
+    updateTabBadges(s, guide);
+
+    // 表示中のタブのみ既存DOMを差分更新（DOM再生成しない）
+    if (activeTab === "abilities") {
+      updateAbilitiesTab(s, t, baseDps, guide);
+    } else if (activeTab === "pickaxe") {
+      updatePickaxeTab(s, t, guide);
+    } else if (activeTab === "helpers") {
+      updateHelpersTab(s, t, buffs, guide);
+    } else if (activeTab === "zukan") {
+      updateZukanTab(s, t);
+    }
+
+    renderSettingsModal(s, t);
+    renderDebugPanel();
+  }
+
+  function stopBuyHold() {
+    if (holdState.delayTimer) {
+      clearTimeout(holdState.delayTimer);
+      holdState.delayTimer = null;
+    }
+    if (holdState.intervalTimer) {
+      clearInterval(holdState.intervalTimer);
+      holdState.intervalTimer = null;
+    }
+    if (holdState.btn) {
+      holdState.btn.classList.remove("is-holding");
+      holdState.btn = null;
+    }
+  }
+
+  function bindBuyPanel(panelEl, selector, getArg, buyFn, allowRepeat) {
+    panelEl.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      var btn = e.target.closest(selector);
+      if (!btn || btn.disabled) {
+        return;
+      }
+      e.preventDefault();
+      stopBuyHold();
+
+      var arg = getArg(btn);
+      var bought = buyFn(arg);
+      if (!allowRepeat || !bought || btn.disabled) {
+        return;
+      }
+
+      holdState.btn = btn;
+      btn.classList.add("is-holding");
+      holdState.delayTimer = setTimeout(function () {
+        holdState.delayTimer = null;
+        if (!holdState.btn || holdState.btn.disabled) {
+          stopBuyHold();
+          return;
+        }
+        holdState.intervalTimer = setInterval(function () {
+          if (!holdState.btn || holdState.btn.disabled) {
+            stopBuyHold();
+            return;
+          }
+          var nextArg = getArg(holdState.btn);
+          var ok = buyFn(nextArg);
+          if (!ok || !holdState.btn || holdState.btn.disabled) {
+            stopBuyHold();
+          }
+        }, 60);
+      }, 250);
+    });
+  }
+
+  function switchTab(tabName) {
+    stopBuyHold();
+    activeTab = tabName;
+    for (var i = 0; i < els.tabBtns.length; i++) {
+      var btn = els.tabBtns[i];
+      if (btn.getAttribute("data-tab") === tabName) {
+        btn.classList.add("active");
+      } else {
+        btn.classList.remove("active");
+      }
+    }
+
+    var map = {
+      abilities: els.panelAbilities,
+      pickaxe: els.panelPickaxe,
+      helpers: els.panelHelpers,
+      zukan: els.panelZukan
+    };
+
+    for (var key in map) {
+      if (Object.prototype.hasOwnProperty.call(map, key)) {
+        if (key === tabName) {
+          map[key].classList.add("active");
+        } else {
+          map[key].classList.remove("active");
+        }
+      }
+    }
+
+    if (tabName === "zukan") {
+      Engine.markTreasuresRead();
+    }
+    updateUI();
+  }
+
+  function openSettings() {
+    settingsOpen = true;
+    confirmReset = false;
+    updateUI();
+  }
+
+  function closeSettings() {
+    settingsOpen = false;
+    confirmReset = false;
+    versionTapCount = 0;
+    if (confirmResetTimer) {
+      clearTimeout(confirmResetTimer);
+      confirmResetTimer = null;
+    }
+    if (versionTapTimer) {
+      clearTimeout(versionTapTimer);
+      versionTapTimer = null;
+    }
+    updateUI();
+  }
+
+  function bindEvents() {
+    els.app.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+    });
+
+    els.introOverlay.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      Engine.dismissIntro();
+    }, { passive: false });
+
+    els.canvas.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      var rect = els.canvas.getBoundingClientRect();
+      var x = e.clientX - rect.left;
+      var y = e.clientY - rect.top;
+      Engine.handleTap(x, y);
+    }, { passive: false });
+
+    els.btnOpenMap.addEventListener("click", function () {
+      mapOpen = true;
+      updateUI();
+    });
+
+    els.btnCloseMap.addEventListener("click", function () {
+      mapOpen = false;
+      updateUI();
+    });
+
+    els.worldMapModal.addEventListener("click", function (e) {
+      if (e.target === els.worldMapModal) {
+        mapOpen = false;
+        updateUI();
+      }
+    });
+
+    els.btnClearContinue.addEventListener("click", function () {
+      clearModalOpen = false;
+      updateUI();
+    });
+
+    els.btnMuryotaisuOk.addEventListener("click", function () {
+      muryotaisuOpen = false;
+      updateUI();
+    });
+
+    els.btnOpenPrestige.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      prestigeOpen = true;
+      updateUI();
+    });
+
+    els.btnClosePrestige.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      prestigeOpen = false;
+      updateUI();
+    });
+
+    els.prestigeModal.addEventListener("click", function (e) {
+      if (e.target === els.prestigeModal) {
+        prestigeOpen = false;
+        updateUI();
+      }
+    });
+
+    for (var pt = 0; pt < els.prestigeTabBtns.length; pt++) {
+      els.prestigeTabBtns[pt].addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        prestigeTab = this.getAttribute("data-ptab");
+        updateUI();
+      });
+    }
+
+    els.prestigeModalBody.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      var doBtn = e.target.closest("#btn-do-prestige");
+      if (doBtn) {
+        if (doBtn.disabled) {
+          return;
+        }
+        e.preventDefault();
+        if (Engine.doPrestige()) {
+          prestigeTab = "shop";
+          updateUI();
+        }
+        return;
+      }
+      var skBtn = e.target.closest("[data-pskill-id]");
+      if (skBtn && !skBtn.disabled) {
+        e.preventDefault();
+        Engine.buyPrestigeSkill(skBtn.getAttribute("data-pskill-id"));
+      }
+    });
+
+    els.btnToggleSound.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      Engine.toggleSound();
+    });
+
+    els.btnToggleLang.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      Engine.toggleHiragana();
+    });
+
+    els.btnOpenSettings.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      openSettings();
+    });
+
+    els.btnCloseSettings.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      closeSettings();
+    });
+
+    els.settingsModal.addEventListener("click", function (e) {
+      if (e.target === els.settingsModal) {
+        closeSettings();
+      }
+    });
+
+    els.btnOfflineCart.addEventListener("click", function () {
+      Sound.unlock();
+      if (offlineClaimedData) {
+        return;
+      }
+      els.btnOfflineCart.classList.remove("shake");
+      void els.btnOfflineCart.offsetWidth;
+      els.btnOfflineCart.classList.add("shake");
+
+      offlineTapsLeft -= 1;
+      if (offlineTapsLeft > 0) {
+        Sound.playHit("ore");
+        updateUI();
+      } else {
+        offlineClaimedData = Engine.claimOfflineReward();
+        updateUI();
+      }
+    });
+
+    els.btnOfflineDone.addEventListener("click", function () {
+      offlineClaimedData = null;
+      offlineTapsLeft = 3;
+      updateUI();
+    });
+
+    for (var i = 0; i < els.tabBtns.length; i++) {
+      els.tabBtns[i].addEventListener("click", function () {
+        switchTab(this.getAttribute("data-tab"));
+      });
+    }
+
+    bindBuyPanel(
+      els.panelAbilities,
+      "[data-ability-id]",
+      function (btn) { return btn.getAttribute("data-ability-id"); },
+      function (id) { return Engine.buyAbility(id); },
+      true
+    );
+
+    bindBuyPanel(
+      els.panelPickaxe,
+      "[data-pickaxe-level]",
+      function (btn) { return parseInt(btn.getAttribute("data-pickaxe-level"), 10); },
+      function (lv) { return Engine.buyPickaxe(lv); },
+      false
+    );
+
+    bindBuyPanel(
+      els.panelHelpers,
+      "[data-helper-id]",
+      function (btn) { return btn.getAttribute("data-helper-id"); },
+      function (id) { return Engine.buyHelper(id); },
+      true
+    );
+
+    window.addEventListener("pointerup", stopBuyHold);
+    window.addEventListener("pointercancel", stopBuyHold);
+    window.addEventListener("blur", stopBuyHold);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") {
+        stopBuyHold();
+      }
+    });
+    if (els.tabContent) {
+      els.tabContent.addEventListener("scroll", stopBuyHold, { passive: true });
+    }
+
+    els.panelZukan.addEventListener("click", function (e) {
+      var filterBtn = e.target.closest("[data-zukan-filter]");
+      if (filterBtn) {
+        zukanFilter = filterBtn.getAttribute("data-zukan-filter");
+        updateUI();
+        return;
+      }
+      var cell = e.target.closest("[data-treasure-id]");
+      if (!cell) {
+        return;
+      }
+      var tid = cell.getAttribute("data-treasure-id");
+      selectedTreasureId = tid;
+      treasureModalId = tid;
+      updateUI();
+    });
+
+    els.btnCloseTreasure.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      treasureModalId = null;
+      updateUI();
+    });
+
+    els.treasureModal.addEventListener("click", function (e) {
+      if (e.target === els.treasureModal) {
+        treasureModalId = null;
+        updateUI();
+      }
+    });
+
+    els.settingsModalBody.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      var btn = e.target.closest("[data-setting]");
+      if (!btn) {
+        return;
+      }
+      e.preventDefault();
+      var action = btn.getAttribute("data-setting");
+      if (action === "sound") {
+        Engine.toggleSound();
+      } else if (action === "lang") {
+        Engine.toggleHiragana();
+      } else if (action === "toggle-debug") {
+        debugPanelOpen = !debugPanelOpen;
+        updateUI();
+      } else if (action === "version") {
+        versionTapCount += 1;
+        if (versionTapTimer) {
+          clearTimeout(versionTapTimer);
+        }
+        versionTapTimer = setTimeout(function () {
+          versionTapCount = 0;
+        }, 2500);
+
+        if (versionTapCount >= 5) {
+          versionTapCount = 0;
+          if (versionTapTimer) {
+            clearTimeout(versionTapTimer);
+            versionTapTimer = null;
+          }
+          debugUnlocked = true;
+          debugPanelOpen = true;
+          settingsOpen = false;
+          Sound.playLevelUp();
+          updateUI();
+        }
+      } else if (action === "reset") {
+        if (!confirmReset) {
+          confirmReset = true;
+          if (confirmResetTimer) {
+            clearTimeout(confirmResetTimer);
+          }
+          confirmResetTimer = setTimeout(function () {
+            confirmReset = false;
+            updateUI();
+          }, 3000);
+          updateUI();
+        } else {
+          confirmReset = false;
+          if (confirmResetTimer) {
+            clearTimeout(confirmResetTimer);
+          }
+          settingsOpen = false;
+          Engine.resetGame();
+        }
+      }
+    });
+
+    els.btnDebugClose.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      debugPanelOpen = false;
+      updateUI();
+    });
+
+    els.debugPanel.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        return;
+      }
+      var btn = e.target.closest("[data-debug]");
+      if (!btn) {
+        return;
+      }
+      e.preventDefault();
+      var cmd = btn.getAttribute("data-debug");
+      if (cmd === "autotap") {
+        var cur = Engine.getDebugState();
+        Engine.setDebugAutoTap(!cur.autoTap);
+      } else if (cmd === "speed") {
+        Engine.setDebugSpeed(parseInt(btn.getAttribute("data-speed"), 10));
+      } else if (cmd === "coin-add") {
+        Engine.debugAddCoins(100);
+      } else if (cmd === "coin-mul") {
+        Engine.debugMultiplyCoins(10);
+      } else if (cmd === "depth-50") {
+        Engine.debugWarpDepth(50, true);
+      } else if (cmd === "depth-500") {
+        Engine.debugWarpDepth(500, true);
+      } else if (cmd === "depth-3995") {
+        Engine.debugWarpDepth(3995, false);
+      } else if (cmd === "spawn-tnt") {
+        Engine.debugSpawnTnt();
+      } else if (cmd === "spawn-golden") {
+        Engine.debugSpawnApple("golden");
+      } else if (cmd === "spawn-enchanted") {
+        Engine.debugSpawnApple("enchanted");
+      } else if (cmd === "spawn-treasure") {
+        Engine.debugDiscoverTreasure();
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      Render.resize();
+    });
+  }
+
+  function start() {
+    cacheElements();
+    Render.init(els.canvas);
+    bindEvents();
+    Engine.init(updateUI);
+    switchTab(activeTab);
+    registerServiceWorker();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+
+  return {
+    updateUI: updateUI,
+    switchTab: switchTab
+  };
+})();

@@ -1,0 +1,934 @@
+window.HoriHori = window.HoriHori || {};
+
+window.HoriHori.Engine = (function () {
+  var DATA = window.HoriHori.DATA;
+  var Format = window.HoriHori.Format;
+  var Sound = window.HoriHori.Sound;
+  var State = window.HoriHori.State;
+  var Render = window.HoriHori.Render;
+
+  var rafId = null;
+  var lastTime = 0;
+  var autoSaveTimer = 0;
+  var uiRefreshTimer = 0;
+  var autoSoundCooldown = 0;
+  var uiNotifyCallback = null;
+  var pendingOfflineReward = null;
+
+  var activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+  var floatingApple = null;
+  var nextAppleTimer = 90;
+  var blocksUntilTnt = 25;
+  var tntState = { active: false, hits: 0, autoAccum: 0 };
+  var eventQueue = [];
+  var debugState = { autoTap: false, speedMult: 1, autoTapAccum: 0 };
+  var comboCount = 0;
+  var comboTimer = 0;
+
+  function randRange(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function randInt(min, max) {
+    return Math.floor(min + Math.random() * (max - min + 1));
+  }
+
+  function notifyUI(eventName) {
+    if (typeof uiNotifyCallback === "function") {
+      uiNotifyCallback(eventName || null);
+    }
+  }
+
+  function pushEvent(type, payload) {
+    eventQueue.push({ type: type, payload: payload });
+  }
+
+  function consumeEvents() {
+    if (!eventQueue.length) {
+      return [];
+    }
+    var out = eventQueue.slice();
+    eventQueue.length = 0;
+    return out;
+  }
+
+  function getCrackStage(hp, maxHp) {
+    if (maxHp <= 0 || hp >= maxHp) {
+      return 0;
+    }
+    var ratio = hp / maxHp;
+    if (ratio > 0.75) {
+      return 1;
+    }
+    if (ratio > 0.5) {
+      return 2;
+    }
+    if (ratio > 0.25) {
+      return 3;
+    }
+    return 4;
+  }
+
+  function addCoins(s, amount) {
+    if (amount <= 0 || !isFinite(amount)) {
+      return;
+    }
+    s.coins += amount;
+    s.totalEarned += amount;
+    s.runEarned = (typeof s.runEarned === "number" ? s.runEarned : 0) + amount;
+  }
+
+  function rollTreasureDrop(s, context) {
+    if (!Array.isArray(s.treasures)) {
+      s.treasures = [];
+    }
+    if (s.treasures.length >= DATA.TREASURES.length) {
+      return null;
+    }
+
+    var viaTnt = Boolean(context && context.viaTnt);
+    var inFever = Boolean(context && context.inFever);
+    var hasPrestige = Boolean(s.prestige && (s.prestige.count > 0 || s.prestige.totalStars > 0));
+    var dropChance = viaTnt
+      ? Math.min(0.60, 0.22 + State.getTreasureDropChance(s))
+      : State.getTreasureDropChance(s);
+
+    var shouldDrop = false;
+    if (!viaTnt && s.treasures.length === 0 && s.depth >= 12) {
+      shouldDrop = true;
+    } else if (!viaTnt && s.treasures.length === 0 && s.depth >= 8) {
+      shouldDrop = Math.random() < 0.25;
+    } else {
+      shouldDrop = Math.random() < dropChance;
+    }
+
+    if (!shouldDrop) {
+      return null;
+    }
+
+    var currentBiome = State.getBiomeForDepth(s.depth);
+    var candidates = [];
+    var totalWeight = 0;
+    for (var i = 0; i < DATA.TREASURES.length; i++) {
+      var tr = DATA.TREASURES[i];
+      if (s.treasures.indexOf(tr.id) !== -1) {
+        continue;
+      }
+      var trBiome = State.getBiomeById(tr.biomeId);
+      if (trBiome.minDepth > currentBiome.minDepth) {
+        continue;
+      }
+      if (tr.condition === "tnt" && !viaTnt) {
+        continue;
+      }
+      if (tr.condition === "fever" && !inFever) {
+        continue;
+      }
+      if (tr.condition === "prestige" && !hasPrestige) {
+        continue;
+      }
+      var rDef = DATA.TREASURE_RARITIES && DATA.TREASURE_RARITIES[tr.rarity];
+      var w = (rDef && rDef.weight) || 30;
+      candidates.push({ def: tr, weight: w });
+      totalWeight += w;
+    }
+
+    if (candidates.length === 0 || totalWeight <= 0) {
+      return null;
+    }
+
+    var roll = Math.random() * totalWeight;
+    var chosen = candidates[candidates.length - 1].def;
+    for (var cIdx = 0; cIdx < candidates.length; cIdx++) {
+      roll -= candidates[cIdx].weight;
+      if (roll <= 0) {
+        chosen = candidates[cIdx].def;
+        break;
+      }
+    }
+
+    s.treasures.push(chosen.id);
+    s.hasUnreadTreasure = true;
+    Sound.playLucky();
+    pushEvent("treasure_found", chosen);
+    return chosen;
+  }
+
+  function checkBiomeDiscovery(s) {
+    if (!Array.isArray(s.discoveredBiomes)) {
+      s.discoveredBiomes = ["plains"];
+    }
+    var biome = State.getBiomeForDepth(s.depth);
+    if (s.discoveredBiomes.indexOf(biome.id) === -1) {
+      s.discoveredBiomes.push(biome.id);
+      Sound.playFanfare();
+      pushEvent("new_biome", biome);
+    }
+  }
+
+  function checkMissionsAndClear(s) {
+    while (s.missionIndex < DATA.MISSIONS.length && State.isMissionCompleted(DATA.MISSIONS[s.missionIndex], s)) {
+      var cleared = DATA.MISSIONS[s.missionIndex];
+      if (cleared.reward > 0) {
+        addCoins(s, cleared.reward);
+      }
+      s.missionIndex += 1;
+      Sound.playLevelUp();
+      pushEvent("mission_cleared", cleared);
+    }
+
+    if (s.missionIndex >= 4 && s.tutorialStep < 3) {
+      s.tutorialStep = 3;
+    }
+
+    if (!s.prestigeUnlockedNotified && State.isPrestigeUnlocked(s)) {
+      s.prestigeUnlockedNotified = true;
+      pushEvent("prestige_unlocked", null);
+    }
+
+    if (s.depth >= 4000 && !s.gameCleared) {
+      s.gameCleared = true;
+      Sound.playFanfare();
+      Sound.playLucky();
+      pushEvent("game_cleared", {
+        totalEarned: s.totalEarned,
+        treasures: Array.isArray(s.treasures) ? s.treasures.length : 0
+      });
+      State.save();
+    }
+
+    if (!s.muryotaisuReached && (s.coins >= DATA.MURYOTAISU_THRESHOLD || s.totalEarned >= DATA.MURYOTAISU_THRESHOLD)) {
+      s.muryotaisuReached = true;
+      Sound.playFanfare();
+      Sound.playLucky();
+      Render.triggerRainbowConfetti();
+      pushEvent("muryotaisu_reached", null);
+      State.save();
+    }
+  }
+
+  function awardBlockBreak(s, blockDef, playFx, allowTntCountdown) {
+    var baseFinal = State.getFinalBreakReward(s.depth, s, activeBuffs);
+    var isLucky = Math.random() < State.getLuckyChance(s);
+    var breakReward = isLucky ? Math.round(baseFinal * State.getLuckyMultiplier(s)) : baseFinal;
+
+    addCoins(s, breakReward);
+    s.depth += 1;
+    State.syncUnlockedAbilities(s);
+    s.currentBlockHp = State.getBlockMaxHp(s.depth, s);
+
+    checkBiomeDiscovery(s);
+    rollTreasureDrop(s, {
+      viaTnt: false,
+      inFever: activeBuffs.goldenRemain > 0 || activeBuffs.enchantedRemain > 0
+    });
+
+    if (playFx) {
+      var bonusStr = Format.formatNumber(breakReward, s.settings.hiraganaMode);
+      var t = s.settings.hiraganaMode ? DATA.UI_TEXT.hira : DATA.UI_TEXT.kanji;
+      Render.triggerBreak(blockDef.particleColors, bonusStr, isLucky, t.luckyText);
+      if (autoSoundCooldown <= 0) {
+        Sound.playBreak();
+        if (isLucky) {
+          Sound.playLucky();
+        }
+        autoSoundCooldown = 0.14;
+      }
+    } else if (Render.triggerDepthScroll) {
+      Render.triggerDepthScroll(1);
+    }
+
+    if (allowTntCountdown !== false && !tntState.active) {
+      blocksUntilTnt -= 1;
+      if (blocksUntilTnt <= 0) {
+        tntState.active = true;
+        tntState.hits = 0;
+        tntState.autoAccum = 0;
+      }
+    }
+
+    checkMissionsAndClear(s);
+
+    var eventName = null;
+    var firstAbilityCost = State.getAbilityCost("power", 0);
+    if (s.tutorialStep === 0) {
+      s.tutorialStep = 1;
+      eventName = "tutorial_step1";
+    }
+    if (s.tutorialStep === 1 && s.coins >= firstAbilityCost) {
+      s.tutorialStep = 2;
+      eventName = "tutorial_step2";
+    }
+    return { uiEvent: eventName, reward: breakReward };
+  }
+
+  function explodeTnt(s) {
+    var pierceCount = Math.round(randInt(DATA.TNT_PIERCE_MIN, DATA.TNT_PIERCE_MAX) + State.getTntPierceBonus(s));
+    var totalTntCoins = 0;
+    var lastUiEvent = null;
+
+    for (var i = 0; i < pierceCount; i++) {
+      var blockDef = State.getBlockForDepth(s.depth);
+      var res = awardBlockBreak(s, blockDef, false, false);
+      totalTntCoins += res.reward;
+      if (res.uiEvent) {
+        lastUiEvent = res.uiEvent;
+      }
+    }
+
+    tntState.active = false;
+    tntState.hits = 0;
+    tntState.autoAccum = 0;
+    var tntRange = State.getTntBlocksRange(s);
+    blocksUntilTnt = randInt(tntRange.min, tntRange.max);
+
+    rollTreasureDrop(s, {
+      viaTnt: true,
+      inFever: activeBuffs.goldenRemain > 0 || activeBuffs.enchantedRemain > 0
+    });
+
+    var t = s.settings.hiraganaMode ? DATA.UI_TEXT.hira : DATA.UI_TEXT.kanji;
+    var bonusStr = Format.formatNumber(totalTntCoins, s.settings.hiraganaMode);
+    var boomStr = t.tntBoomText.replace("{n}", String(pierceCount));
+
+    Render.triggerExplosion(bonusStr, boomStr);
+    Sound.playExplosion();
+    State.save();
+    return { pierceCount: pierceCount, totalCoins: totalTntCoins, uiEvent: lastUiEvent };
+  }
+
+  function spawnFloatingApple(forceType) {
+    var size = Render.getSize ? Render.getSize() : { width: 320, height: 320 };
+    var fromLeft = Math.random() < 0.5;
+    var isEnchanted = forceType ? (forceType === "enchanted") : (Math.random() < DATA.ENCHANTED_APPLE_CHANCE);
+    var startX = fromLeft ? -24 : size.width + 24;
+    var endX = fromLeft ? size.width + 24 : -24;
+    var vx = (endX - startX) / DATA.APPLE_DURATION_ON_SCREEN;
+    var baseY = Math.max(105, size.height * (0.28 + Math.random() * 0.35));
+
+    floatingApple = {
+      type: isEnchanted ? "enchanted" : "golden",
+      x: startX,
+      y: baseY,
+      baseY: baseY,
+      vx: vx,
+      life: DATA.APPLE_DURATION_ON_SCREEN,
+      age: 0
+    };
+  }
+
+  function activateAppleBuff(type) {
+    var fever = State.getFeverStats(State.get());
+    if (type === "enchanted") {
+      activeBuffs.enchantedRemain = fever.enchSec;
+    } else {
+      activeBuffs.goldenRemain = fever.goldSec;
+    }
+  }
+
+  function handleTap(canvasX, canvasY) {
+    Sound.unlock();
+    var s = State.get();
+
+    if (floatingApple) {
+      var dx = canvasX - floatingApple.x;
+      var dy = canvasY - floatingApple.y;
+      if ((dx * dx + dy * dy) <= 52 * 52) {
+        var type = floatingApple.type;
+        activateAppleBuff(type);
+        var fever = State.getFeverStats(s);
+        var multVal = type === "enchanted" ? fever.enchMult : fever.goldMult;
+        var multStr = "×" + (multVal < 10000 ? Number(multVal.toFixed(2)) : Format.formatNumber(multVal, s.settings.hiraganaMode)) + (type === "enchanted" ? "!!" : "!");
+        Render.triggerAppleCatch(floatingApple.x, floatingApple.y, type === "enchanted", multStr);
+        Sound.playFanfare();
+        floatingApple = null;
+        notifyUI("apple_caught");
+        return;
+      }
+    }
+
+    if (tntState.active) {
+      tntState.hits += 1;
+      Render.triggerTntHit();
+      Sound.playFuse();
+      if (tntState.hits >= DATA.TNT_HITS_NEEDED) {
+        var expRes = explodeTnt(s);
+        notifyUI(expRes.uiEvent || "tnt_exploded");
+      } else {
+        notifyUI();
+      }
+      return;
+    }
+
+    comboCount = comboTimer > 0 ? Math.min(10, comboCount + 1) : 1;
+    comboTimer = 1.0;
+
+    var blockDef = State.getBlockForDepth(s.depth);
+    var clickPower = State.getClickPower(s, activeBuffs, comboCount);
+
+    var isCrit = Math.random() < State.getCritChance(s);
+    var rawDamage = isCrit ? Math.round(clickPower * State.getCritMultiplier(s)) : clickPower;
+    var actualDamage = Math.min(s.currentBlockHp, rawDamage);
+
+    s.currentBlockHp -= actualDamage;
+
+    var dmgStr = Format.formatNumber(rawDamage, s.settings.hiraganaMode);
+    Render.triggerHit(canvasX, canvasY, dmgStr, blockDef.particleColors, isCrit);
+    if (isCrit) {
+      Sound.playCritHit();
+    } else {
+      Sound.playHit(blockDef.material);
+    }
+
+    var eventName = null;
+    if (s.currentBlockHp <= 0) {
+      autoSoundCooldown = 0;
+      var breakRes = awardBlockBreak(s, blockDef, true, true);
+      eventName = breakRes.uiEvent;
+      State.save();
+    }
+
+    notifyUI(eventName);
+  }
+
+  function processAutoMining(dt) {
+    var s = State.get();
+    var dps = State.getDps(s, activeBuffs);
+    if (dps <= 0) {
+      return false;
+    }
+
+    if (tntState.active) {
+      tntState.autoAccum += dt * 0.75;
+      if (tntState.hits + Math.floor(tntState.autoAccum) >= DATA.TNT_HITS_NEEDED) {
+        explodeTnt(s);
+        notifyUI("tnt_exploded");
+      }
+      return true;
+    }
+
+    var damageBudget = dps * dt;
+    if (damageBudget <= 0) {
+      return false;
+    }
+
+    var breaksThisFrame = 0;
+    var brokeAny = false;
+    var lastEvent = null;
+
+    while (damageBudget > 0 && breaksThisFrame < DATA.MAX_BREAKS_PER_FRAME && !tntState.active) {
+      if (damageBudget >= s.currentBlockHp) {
+        damageBudget -= s.currentBlockHp;
+        breaksThisFrame += 1;
+        brokeAny = true;
+
+        var blockDef = State.getBlockForDepth(s.depth);
+        var isVisualBreak = breaksThisFrame === 1;
+        var res = awardBlockBreak(s, blockDef, isVisualBreak, true);
+        if (res.uiEvent) {
+          lastEvent = res.uiEvent;
+        }
+      } else {
+        s.currentBlockHp -= damageBudget;
+        damageBudget = 0;
+      }
+    }
+
+    if (damageBudget > 0 && !tntState.active) {
+      var curMaxHp = State.getBlockMaxHp(s.depth);
+      var curReward = State.getFinalBreakReward(s.depth, s, activeBuffs);
+      var extraCoins = Math.floor((damageBudget / curMaxHp) * curReward);
+
+      if (extraCoins > 0) {
+        addCoins(s, extraCoins);
+        checkMissionsAndClear(s);
+      }
+    }
+
+    if (brokeAny) {
+      notifyUI(lastEvent);
+    }
+    return true;
+  }
+
+  function updateEventsAndBuffs(dt) {
+    var changed = false;
+    if (activeBuffs.goldenRemain > 0) {
+      activeBuffs.goldenRemain = Math.max(0, activeBuffs.goldenRemain - dt);
+      changed = true;
+    }
+    if (activeBuffs.enchantedRemain > 0) {
+      activeBuffs.enchantedRemain = Math.max(0, activeBuffs.enchantedRemain - dt);
+      changed = true;
+    }
+
+    if (floatingApple) {
+      floatingApple.age += dt;
+      floatingApple.life -= dt;
+      floatingApple.x += floatingApple.vx * dt;
+      floatingApple.y = floatingApple.baseY + Math.sin(floatingApple.age * 4) * 20;
+      if (floatingApple.life <= 0) {
+        floatingApple = null;
+      }
+    } else {
+      var s = State.get();
+      if (s.introSeen) {
+        nextAppleTimer -= dt;
+        if (nextAppleTimer <= 0) {
+          spawnFloatingApple();
+          var appleRange = State.getAppleIntervalRange(s);
+          nextAppleTimer = randRange(appleRange.min, appleRange.max);
+        }
+      }
+    }
+
+    return changed;
+  }
+
+  function buyAbility(abilityId) {
+    Sound.unlock();
+    var s = State.get();
+    var def = State.getAbilityDef(abilityId);
+    if (!def) {
+      return false;
+    }
+
+    if (!State.isAbilityUnlocked(s, abilityId)) {
+      return false;
+    }
+
+    var currentLv = (s.abilities && s.abilities[abilityId]) || 0;
+    if (def.maxLevel !== null && def.maxLevel !== undefined && currentLv >= def.maxLevel) {
+      return false;
+    }
+
+    var cost = State.getAbilityCost(abilityId, currentLv);
+    if (s.coins < cost) {
+      return false;
+    }
+
+    s.coins -= cost;
+    s.abilities[abilityId] = currentLv + 1;
+    if (abilityId === "hpReduce") {
+      s.currentBlockHp = Math.min(s.currentBlockHp, State.getBlockMaxHp(s.depth, s));
+    }
+
+    checkMissionsAndClear(s);
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("ability_bought");
+    return true;
+  }
+
+  function buyPickaxe(level) {
+    Sound.unlock();
+    var s = State.get();
+    var target = DATA.PICKAXES[level];
+    if (!target || target.phase > 2) {
+      return false;
+    }
+    if (level <= s.pickaxeLevel) {
+      return false;
+    }
+    if (s.coins < target.cost) {
+      return false;
+    }
+
+    s.coins -= target.cost;
+    s.pickaxeLevel = level;
+
+    checkMissionsAndClear(s);
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("pickaxe_bought");
+    return true;
+  }
+
+  function buyHelper(helperId) {
+    Sound.unlock();
+    var s = State.get();
+    var def = State.getHelperDef(helperId);
+    if (!def) {
+      return false;
+    }
+    var count = (s.helpers && s.helpers[helperId]) || 0;
+    var cost = State.getHelperCost(helperId, count);
+    if (s.coins < cost) {
+      return false;
+    }
+
+    s.coins -= cost;
+    s.helpers[helperId] = count + 1;
+    State.syncUnlockedAbilities(s);
+    if (Render.triggerHelperSpawn) {
+      Render.triggerHelperSpawn(helperId);
+    }
+
+    checkMissionsAndClear(s);
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("helper_bought");
+    return true;
+  }
+
+  function doPrestige() {
+    Sound.unlock();
+    var s = State.get();
+    var gained = State.calcPendingNetherStars(s);
+    if (gained <= 0) {
+      return false;
+    }
+
+    s.prestige.count += 1;
+    s.prestige.netherStars += gained;
+    s.prestige.totalStars += gained;
+
+    State.createResetRunState(s);
+    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    floatingApple = null;
+    comboCount = 0;
+    comboTimer = 0;
+    tntState = { active: false, hits: 0, autoAccum: 0 };
+    var tntRange = State.getTntBlocksRange(State.get());
+    blocksUntilTnt = randInt(tntRange.min, tntRange.max);
+
+    Sound.playFanfare();
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("prestiged");
+    return true;
+  }
+
+  function buyPrestigeSkill(skillId) {
+    Sound.unlock();
+    var s = State.get();
+    var def = State.getPrestigeSkillDef(skillId);
+    if (!def) {
+      return false;
+    }
+    if (def.requiresClear && !s.gameCleared) {
+      return false;
+    }
+
+    var lv = State.getPrestigeSkillLevel(s, skillId);
+    if (lv >= def.maxLevel) {
+      return false;
+    }
+
+    var cost = State.getPrestigeSkillCost(skillId, lv);
+    if (s.prestige.netherStars < cost) {
+      return false;
+    }
+
+    s.prestige.netherStars -= cost;
+    s.prestige.skills[skillId] = lv + 1;
+
+    // スタートダッシュ購入時は現在のツルハシが下位なら即引き上げ
+    if (skillId === "start_dash" && s.pickaxeLevel < lv + 1) {
+      s.pickaxeLevel = Math.min(DATA.PICKAXES.length - 1, lv + 1);
+    }
+
+    checkMissionsAndClear(s);
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("prestige_skill_bought");
+    return true;
+  }
+
+  function markTreasuresRead() {
+    var s = State.get();
+    if (s.hasUnreadTreasure) {
+      s.hasUnreadTreasure = false;
+      State.save();
+      notifyUI();
+    }
+  }
+
+  function getPendingOfflineReward() {
+    return pendingOfflineReward;
+  }
+
+  function claimOfflineReward() {
+    if (!pendingOfflineReward) {
+      return null;
+    }
+    Sound.unlock();
+    var s = State.get();
+    var reward = pendingOfflineReward;
+    addCoins(s, reward.coins);
+    pendingOfflineReward = null;
+
+    checkMissionsAndClear(s);
+    Sound.playLevelUp();
+    Sound.playLucky();
+    State.save();
+    notifyUI("offline_claimed");
+    return reward;
+  }
+
+  function dismissIntro() {
+    Sound.unlock();
+    var s = State.get();
+    if (!s.introSeen) {
+      s.introSeen = true;
+      State.save();
+      notifyUI("intro_dismissed");
+    }
+  }
+
+  function toggleSound() {
+    var s = State.get();
+    s.settings.sound = !s.settings.sound;
+    Sound.setEnabled(s.settings.sound);
+    State.save();
+    notifyUI();
+  }
+
+  function toggleHiragana() {
+    var s = State.get();
+    s.settings.hiraganaMode = !s.settings.hiraganaMode;
+    State.save();
+    notifyUI();
+  }
+
+  function resetGame() {
+    pendingOfflineReward = null;
+    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    floatingApple = null;
+    comboCount = 0;
+    comboTimer = 0;
+    nextAppleTimer = randRange(DATA.APPLE_MIN_SEC, DATA.APPLE_MAX_SEC);
+    blocksUntilTnt = randInt(DATA.TNT_MIN_BLOCKS, DATA.TNT_MAX_BLOCKS);
+    tntState = { active: false, hits: 0, autoAccum: 0 };
+    eventQueue.length = 0;
+
+    State.reset();
+    var s = State.get();
+    Sound.setEnabled(s.settings.sound);
+    notifyUI("game_reset");
+  }
+
+  function setDebugAutoTap(enabled) {
+    debugState.autoTap = Boolean(enabled);
+    debugState.autoTapAccum = 0;
+    notifyUI();
+  }
+
+  function setDebugSpeed(mult) {
+    if (mult === 1 || mult === 5 || mult === 20) {
+      debugState.speedMult = mult;
+      notifyUI();
+    }
+  }
+
+  function debugAddCoins(amount) {
+    var s = State.get();
+    addCoins(s, amount);
+    checkMissionsAndClear(s);
+    State.save();
+    notifyUI();
+  }
+
+  function debugMultiplyCoins(factor) {
+    var s = State.get();
+    var addAmount = s.coins > 0 ? s.coins * (factor - 1) : 100;
+    addCoins(s, addAmount);
+    checkMissionsAndClear(s);
+    State.save();
+    notifyUI();
+  }
+
+  function debugWarpDepth(targetDepth, isDelta) {
+    var s = State.get();
+    s.depth = Math.max(0, Math.floor(isDelta ? (s.depth + targetDepth) : targetDepth));
+    State.syncUnlockedAbilities(s);
+    s.currentBlockHp = State.getBlockMaxHp(s.depth, s);
+    checkBiomeDiscovery(s);
+    checkMissionsAndClear(s);
+    State.save();
+    notifyUI();
+  }
+
+  function debugSpawnTnt() {
+    tntState = { active: true, hits: 0, autoAccum: 0 };
+    notifyUI();
+  }
+
+  function debugSpawnApple(type) {
+    spawnFloatingApple(type);
+    notifyUI();
+  }
+
+  function debugDiscoverTreasure() {
+    var s = State.get();
+    if (!Array.isArray(s.treasures)) {
+      s.treasures = [];
+    }
+    var currentBiome = State.getBiomeForDepth(s.depth);
+    var preferred = [];
+    var fallback = [];
+    for (var i = 0; i < DATA.TREASURES.length; i++) {
+      var tr = DATA.TREASURES[i];
+      if (s.treasures.indexOf(tr.id) !== -1) {
+        continue;
+      }
+      fallback.push(tr);
+      var trBiome = State.getBiomeById(tr.biomeId);
+      if (trBiome.minDepth <= currentBiome.minDepth) {
+        preferred.push(tr);
+      }
+    }
+    var pool = preferred.length > 0 ? preferred : fallback;
+    if (pool.length === 0) {
+      return null;
+    }
+    var chosen = pool[Math.floor(Math.random() * pool.length)];
+    s.treasures.push(chosen.id);
+    s.hasUnreadTreasure = true;
+    Sound.playLucky();
+    pushEvent("treasure_found", chosen);
+    State.save();
+    notifyUI("treasure_found");
+    return chosen;
+  }
+
+  function loop(timestamp) {
+    if (!lastTime) {
+      lastTime = timestamp;
+    }
+    var realDt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+    var simDt = realDt * debugState.speedMult;
+
+    if (autoSoundCooldown > 0) {
+      autoSoundCooldown = Math.max(0, autoSoundCooldown - realDt);
+    }
+
+    var comboExpired = false;
+    if (comboTimer > 0) {
+      comboTimer = Math.max(0, comboTimer - realDt);
+      if (comboTimer === 0) {
+        comboCount = 0;
+        comboExpired = true;
+      }
+    }
+
+    var sBefore = State.get();
+    if (debugState.autoTap && sBefore.introSeen) {
+      debugState.autoTapAccum += realDt * 20;
+      var center = Render.getBlockCenter ? Render.getBlockCenter() : { x: 160, y: 180 };
+      var taps = 0;
+      while (debugState.autoTapAccum >= 1 && taps < 4) {
+        debugState.autoTapAccum -= 1;
+        taps += 1;
+        handleTap(center.x, center.y);
+      }
+    }
+
+    var buffTicked = updateEventsAndBuffs(simDt);
+    var isAutoMining = processAutoMining(simDt);
+    if (isAutoMining || buffTicked) {
+      uiRefreshTimer += realDt;
+      var refreshInterval = buffTicked ? 0.05 : 0.12;
+      if (uiRefreshTimer >= refreshInterval) {
+        uiRefreshTimer = 0;
+        notifyUI();
+      }
+    } else if (comboExpired) {
+      notifyUI();
+    }
+
+    autoSaveTimer += realDt;
+    if (autoSaveTimer >= 5) {
+      autoSaveTimer = 0;
+      State.save();
+    }
+
+    var s = State.get();
+    var maxHp = State.getBlockMaxHp(s.depth, s);
+    var blockDef = State.getBlockForDepth(s.depth);
+    var biomeDef = State.getBiomeForDepth(s.depth);
+    var crackStage = getCrackStage(s.currentBlockHp, maxHp);
+    var feverSpeed = activeBuffs.enchantedRemain > 0 ? 2.1 : (activeBuffs.goldenRemain > 0 ? 1.5 : 1.0);
+    var renderDt = Math.min(0.15, realDt * Math.min(debugState.speedMult, 3));
+
+    Render.render(s, blockDef, biomeDef, crackStage, renderDt, {
+      tntState: tntState,
+      floatingApple: floatingApple,
+      feverSpeed: feverSpeed
+    });
+    rafId = window.requestAnimationFrame(loop);
+  }
+
+  function init(onUpdate) {
+    uiNotifyCallback = onUpdate;
+    var s = State.load();
+    Sound.setEnabled(s.settings.sound);
+
+    var appleRange = State.getAppleIntervalRange(s);
+    nextAppleTimer = randRange(appleRange.min, appleRange.max);
+    var tntRange = State.getTntBlocksRange(s);
+    blocksUntilTnt = randInt(tntRange.min, tntRange.max);
+    tntState = { active: false, hits: 0, autoAccum: 0 };
+    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    floatingApple = null;
+    comboCount = 0;
+    comboTimer = 0;
+
+    if (s.lastSavedAt > 0) {
+      var elapsedSec = Math.floor((Date.now() - s.lastSavedAt) / 1000);
+      pendingOfflineReward = State.calcOfflineProgress(s, elapsedSec);
+    } else {
+      pendingOfflineReward = null;
+    }
+
+    window.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") {
+        State.save();
+      }
+    });
+    window.addEventListener("pagehide", function () {
+      State.save();
+    });
+
+    if (!rafId) {
+      lastTime = 0;
+      rafId = window.requestAnimationFrame(loop);
+    }
+    notifyUI();
+  }
+
+  return {
+    init: init,
+    handleTap: handleTap,
+    processAutoMining: processAutoMining,
+    buyAbility: buyAbility,
+    buyPickaxe: buyPickaxe,
+    buyHelper: buyHelper,
+    doPrestige: doPrestige,
+    buyPrestigeSkill: buyPrestigeSkill,
+    markTreasuresRead: markTreasuresRead,
+    consumeEvents: consumeEvents,
+    getActiveBuffs: function () { return activeBuffs; },
+    getTntState: function () { return tntState; },
+    getFloatingApple: function () { return floatingApple; },
+    getComboCount: function () { return comboCount; },
+    activateAppleBuff: activateAppleBuff,
+    spawnTntForTest: function () { tntState = { active: true, hits: 0, autoAccum: 0 }; },
+    getPendingOfflineReward: getPendingOfflineReward,
+    claimOfflineReward: claimOfflineReward,
+    dismissIntro: dismissIntro,
+    toggleSound: toggleSound,
+    toggleHiragana: toggleHiragana,
+    resetGame: resetGame,
+    getDebugState: function () { return { autoTap: debugState.autoTap, speedMult: debugState.speedMult }; },
+    setDebugAutoTap: setDebugAutoTap,
+    setDebugSpeed: setDebugSpeed,
+    debugAddCoins: debugAddCoins,
+    debugMultiplyCoins: debugMultiplyCoins,
+    debugWarpDepth: debugWarpDepth,
+    debugSpawnTnt: debugSpawnTnt,
+    debugSpawnApple: debugSpawnApple,
+    debugDiscoverTreasure: debugDiscoverTreasure
+  };
+})();

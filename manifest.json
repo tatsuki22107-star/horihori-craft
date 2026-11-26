@@ -1,0 +1,18 @@
+{
+  "name": "ほりほりクラフト",
+  "short_name": "ほりほり",
+  "description": "スマホでサクサクあそべる2Dドット絵・地底掘りインクリメンタルゲーム",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2b211a",
+  "theme_color": "#3b2f26",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
