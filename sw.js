@@ -1,18 +1,21 @@
-const CACHE_NAME = "horihori-craft-v18";
+const CACHE_NAME = "horihori-craft-v19";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=18",
+  "./style.css?v=19",
   "./manifest.json",
+  "./apple-touch-icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
   "./icon.svg",
-  "./js/data.js?v=18",
-  "./js/format.js?v=18",
-  "./js/sprites.js?v=18",
-  "./js/sound.js?v=18",
-  "./js/state.js?v=18",
-  "./js/render.js?v=18",
-  "./js/engine.js?v=18",
-  "./js/ui.js?v=18"
+  "./js/data.js?v=19",
+  "./js/format.js?v=19",
+  "./js/sprites.js?v=19",
+  "./js/sound.js?v=19",
+  "./js/state.js?v=19",
+  "./js/render.js?v=19",
+  "./js/engine.js?v=19",
+  "./js/ui.js?v=19"
 ];
 
 self.addEventListener("install", function (event) {
