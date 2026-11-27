@@ -64,6 +64,12 @@ window.HoriHori.DATA = {
   SILVERFISH_RETURN_MAX: 1.8,
   POTION_OVERCHARGE_SEC: 10,
   POTION_OVERCHARGE_MULT: 3,
+  OVERFLOW_POWER_RATIO: 500,
+  OVERFLOW_BASE_COOLDOWN_SEC: 45,
+  OVERFLOW_MIN_COOLDOWN_SEC: 15,
+  OVERFLOW_BASE_PIERCE: 30,
+  OVERFLOW_MAX_PIERCE: 100,
+  OVERFLOW_DURATION_SEC: 1.8,
 
   BIOMES: [
     {
@@ -891,6 +897,20 @@ window.HoriHori.DATA = {
       descKanji: "掘る力×25倍＆スター獲得×2倍/Lv！",
       maxLevel: 5,
       costs: [1e9, 1e12, 1e15, 1e18, 1e21]
+    },
+    {
+      id: "overflow_boost",
+      icon: "💥",
+      x: 165,
+      y: 575,
+      requires: ["treasure_hunter"],
+      nameHira: "オーバーフロー きょうか",
+      nameKanji: "オーバーフロー強化",
+      descHira: "かんつう+10そう ＆ クール-4びょう/Lv！",
+      descKanji: "貫通+10層 & クール-4秒/Lv！",
+      maxLevel: 7,
+      baseCost: 50,
+      costGrowth: 6
     }
   ],
 
@@ -1176,7 +1196,14 @@ window.HoriHori.DATA = {
       prestigeBackBtn: "もどる",
       prestigeClaimBtn: "🌟 スターを うけとって つよくなる！",
       prestigeReqLocked: "うえの スキルを 1つとると かいほう",
-      silhouetteLock: "もっと すすむと かいほう！"
+      silhouetteLock: "もっと すすむと かいほう！",
+      overflowBanner: "⚠️ OVERFLOW !! げんかい とっぱ！",
+      overflowReady: "⚡ OVERFLOW READY",
+      overflowCool: "⚡ {sec}s",
+      bigBangTitle: "🌌 ビッグバン たっせい！",
+      bigBangSub: "うちゅうの げんかいを こえた！",
+      bigBangDesc: "すうじの げんかい（∞）を とっぱしたよ！ てんせいがめんで『ビッグバンてんせい』ができるようになった！",
+      bigBangPrestigeBtn: "🌌 ビッグバンてんせい（えいきゅう×1000ばい！）"
     },
     kanji: {
       title: "ほりほりクラフト",
@@ -1304,7 +1331,14 @@ window.HoriHori.DATA = {
       prestigeBackBtn: "戻る",
       prestigeClaimBtn: "🌟 スターを受け取って強くなる！",
       prestigeReqLocked: "親スキルをLv1以上取得で解放",
-      silhouetteLock: "もっと進むと解放！"
+      silhouetteLock: "もっと進むと解放！",
+      overflowBanner: "⚠️ OVERFLOW !! 限界突破！",
+      overflowReady: "⚡ OVERFLOW READY",
+      overflowCool: "⚡ {sec}s",
+      bigBangTitle: "🌌 ビッグバン達成！",
+      bigBangSub: "宇宙の限界を超えた！",
+      bigBangDesc: "数値の限界（∞）を突破したよ！ 転生画面で『ビッグバン転生』ができるようになった！",
+      bigBangPrestigeBtn: "🌌 ビッグバン転生（永久×1000倍！）"
     }
   }
 };

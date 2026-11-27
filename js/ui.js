@@ -20,6 +20,8 @@ window.HoriHori.UI = (function () {
   var portalTransTimer = null;
   var modalCloseGuardUntil = 0;
   var muryotaisuOpen = false;
+  var bigBangModalOpen = false;
+  var overflowShakeTimer = null;
   var confirmReset = false;
   var confirmResetTimer = null;
 
@@ -80,6 +82,7 @@ window.HoriHori.UI = (function () {
     els.valPower = document.getElementById("val-power");
     els.valDps = document.getElementById("val-dps");
 
+    els.bigbangBadge = document.getElementById("bigbang-badge");
     els.crownBadge = document.getElementById("crown-badge");
     els.btnOpenPrestige = document.getElementById("btn-open-prestige");
     els.prestigeGuideBubble = document.getElementById("prestige-guide-bubble");
@@ -93,6 +96,7 @@ window.HoriHori.UI = (function () {
     els.debugSpeedBtns = document.querySelectorAll('[data-debug="speed"]');
 
     els.missionBarText = document.getElementById("mission-bar-text");
+    els.overflowChip = document.getElementById("overflow-chip");
     els.btnOpenMap = document.getElementById("btn-open-map");
     els.biomeBadge = document.getElementById("biome-badge");
     els.goalText = document.getElementById("goal-text");
@@ -106,6 +110,7 @@ window.HoriHori.UI = (function () {
     els.feverBar = document.getElementById("fever-bar");
     els.feverBarText = document.getElementById("fever-bar-text");
     els.feverBarFill = document.getElementById("fever-bar-fill");
+    els.overflowBanner = document.getElementById("overflow-banner");
     els.biomeBanner = document.getElementById("biome-banner");
     els.treasureToast = document.getElementById("treasure-toast");
 
@@ -172,6 +177,7 @@ window.HoriHori.UI = (function () {
     els.pdetailDesc = document.getElementById("pdetail-desc");
     els.prestigeDetailBar = document.getElementById("prestige-detail-bar");
     els.btnBuyPskill = document.getElementById("btn-buy-pskill");
+    els.btnBigbangPrestige = document.getElementById("btn-bigbang-prestige");
     els.btnDepartWorld = document.getElementById("btn-depart-world");
     els.portalTransition = document.getElementById("portal-transition");
 
@@ -180,6 +186,12 @@ window.HoriHori.UI = (function () {
     els.muryotaisuSub = document.getElementById("muryotaisu-sub");
     els.muryotaisuDesc = document.getElementById("muryotaisu-desc");
     els.btnMuryotaisuOk = document.getElementById("btn-muryotaisu-ok");
+
+    els.bigbangModal = document.getElementById("bigbang-modal");
+    els.bigbangTitle = document.getElementById("bigbang-title");
+    els.bigbangSub = document.getElementById("bigbang-sub");
+    els.bigbangDesc = document.getElementById("bigbang-desc");
+    els.btnBigbangOk = document.getElementById("btn-bigbang-ok");
 
     els.treasureModal = document.getElementById("treasure-modal");
     els.treasureModalTitle = document.getElementById("treasure-modal-title");
@@ -1215,6 +1227,10 @@ window.HoriHori.UI = (function () {
     els.btnDoPrestige.textContent = t.prestigeClaimBtn + " (+" + Format.formatNumber(gained, hira) + ")";
     els.btnDoPrestige.classList.toggle("hidden", gained <= 0);
     els.btnDoPrestige.disabled = gained <= 0;
+    if (els.btnBigbangPrestige) {
+      els.btnBigbangPrestige.classList.toggle("hidden", !s.bigBangReached);
+      els.btnBigbangPrestige.textContent = t.bigBangPrestigeBtn;
+    }
     els.btnDepartWorld.textContent = t.prestigeDepartBtn;
 
     for (var lIdx = 0; lIdx < cache.lines.length; lIdx++) {
@@ -1301,6 +1317,20 @@ window.HoriHori.UI = (function () {
     els.muryotaisuDesc.textContent = t.muryotaisuDesc;
     els.btnMuryotaisuOk.textContent = t.muryotaisuBtn;
     els.muryotaisuModal.classList.remove("hidden");
+  }
+
+  function renderBigBangModal(t) {
+    if (!els.bigbangModal) {
+      return;
+    }
+    if (!bigBangModalOpen) {
+      els.bigbangModal.classList.add("hidden");
+      return;
+    }
+    els.bigbangTitle.textContent = t.bigBangTitle;
+    els.bigbangSub.textContent = t.bigBangSub;
+    els.bigbangDesc.textContent = t.bigBangDesc;
+    els.bigbangModal.classList.remove("hidden");
   }
 
   function makeSettingRow(btnClass, actionKey) {
@@ -1473,6 +1503,23 @@ window.HoriHori.UI = (function () {
         clearModalOpen = true;
       } else if (ev.type === "muryotaisu_reached") {
         muryotaisuOpen = true;
+      } else if (ev.type === "big_bang_reached") {
+        bigBangModalOpen = true;
+      } else if (ev.type === "overflow_explode") {
+        if (els.app) {
+          els.app.classList.remove("overflow-shake");
+          void els.app.offsetWidth;
+          els.app.classList.add("overflow-shake");
+          if (overflowShakeTimer) {
+            clearTimeout(overflowShakeTimer);
+          }
+          overflowShakeTimer = setTimeout(function () {
+            overflowShakeTimer = null;
+            if (els.app) {
+              els.app.classList.remove("overflow-shake");
+            }
+          }, 500);
+        }
       }
     }
   }
@@ -1579,6 +1626,7 @@ window.HoriHori.UI = (function () {
       clearStats = null;
       prestigeOpen = false;
       muryotaisuOpen = false;
+      bigBangModalOpen = false;
       mapOpen = false;
       biomeBannerText = "";
       treasureToastText = "";
@@ -1657,9 +1705,12 @@ window.HoriHori.UI = (function () {
     els.iconSound.src = Sprites.getSpriteDataUrl(s.settings.sound ? "sound_on" : "sound_off", 2);
     els.iconGear.src = Sprites.getSpriteDataUrl("gear", 2);
 
-    // ヘッダー転生ボタン＆王冠バッジ＆転生チュートリアル導線
+    // ヘッダー転生ボタン＆王冠＆ビッグバンバッジ＆転生チュートリアル導線
     var isSealed = State.isSealedBedrock ? State.isSealedBedrock(s) : false;
     var showPrestigeTutorial = Boolean(s.introSeen && !s.prestigeTutorialDone && (isSealed || (State.isPrestigeUnlocked(s) && State.calcPendingNetherStars(s) >= 1)));
+    if (els.bigbangBadge) {
+      els.bigbangBadge.classList.toggle("hidden", !s.bigBangReached);
+    }
     els.crownBadge.classList.toggle("hidden", !s.muryotaisuReached);
     els.btnOpenPrestige.classList.toggle("hidden", !State.isPrestigeUnlocked(s));
     els.btnOpenPrestige.classList.toggle("prestige-tutorial-pulse", showPrestigeTutorial);
@@ -1726,9 +1777,21 @@ window.HoriHori.UI = (function () {
       els.hpBarText.textContent = Format.formatNumber(s.currentBlockHp, hira) + " / " + Format.formatNumber(maxHp, hira);
     }
 
-    // フィーバー・ポーション・新世界バナー・おたからトースト
+    // フィーバー・ポーション・オーバーフロー・新世界バナー・おたからトースト
     updateFeverUI(buffs, t, s);
     updatePotionUI(s, t);
+    var ovStatus = Engine.getOverflowStatus ? Engine.getOverflowStatus() : { active: false, phase: "idle", cooldown: 0, ready: false };
+    if (els.overflowChip) {
+      var showChip = Boolean(s.introSeen && ((s.prestige && s.prestige.count > 0) || s.depth >= 100 || ovStatus.active || ovStatus.cooldown > 0));
+      els.overflowChip.classList.toggle("hidden", !showChip);
+      els.overflowChip.classList.toggle("ready", ovStatus.ready);
+      els.overflowChip.textContent = ovStatus.ready ? t.overflowReady : t.overflowCool.replace("{sec}", String(Math.ceil(ovStatus.cooldown)));
+    }
+    if (els.overflowBanner) {
+      var showOvBanner = Boolean(ovStatus.active && (ovStatus.phase === "glitch" || ovStatus.phase === "explode"));
+      els.overflowBanner.textContent = t.overflowBanner;
+      els.overflowBanner.classList.toggle("hidden", !showOvBanner);
+    }
     if (biomeBannerText) {
       els.biomeBanner.textContent = biomeBannerText;
       els.biomeBanner.classList.remove("hidden");
@@ -1750,6 +1813,7 @@ window.HoriHori.UI = (function () {
     renderClearModal(s, t);
     renderPrestigeScreen(s, t);
     renderMuryotaisuModal(t);
+    renderBigBangModal(t);
     renderTreasureModal(s, t);
 
     // タブ文字＆通知バッジ
@@ -1930,6 +1994,40 @@ window.HoriHori.UI = (function () {
       muryotaisuOpen = false;
       updateUI();
     });
+
+    if (els.btnBigbangOk) {
+      els.btnBigbangOk.addEventListener("click", function () {
+        bigBangModalOpen = false;
+        updateUI();
+      });
+    }
+
+    if (els.btnBigbangPrestige) {
+      els.btnBigbangPrestige.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        stopBuyHold();
+        if (Engine.doBigBangPrestige && Engine.doBigBangPrestige()) {
+          prestigeOpen = false;
+          if (els.portalTransition) {
+            els.portalTransition.classList.remove("hidden");
+            void els.portalTransition.offsetWidth;
+            if (portalTransTimer) {
+              clearTimeout(portalTransTimer);
+            }
+            portalTransTimer = setTimeout(function () {
+              portalTransTimer = null;
+              if (els.portalTransition) {
+                els.portalTransition.classList.add("hidden");
+              }
+            }, 720);
+          }
+          updateUI();
+        }
+      });
+    }
 
     els.btnOpenPrestige.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse" && e.button !== 0) {

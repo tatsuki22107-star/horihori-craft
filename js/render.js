@@ -31,6 +31,7 @@ window.HoriHori.Render = (function () {
   var swingTimer = 0;
   var flashTimer = 0;
   var explosionFlashTimer = 0;
+  var bigBangCrackTimer = 0;
   var scrollOffset = 0;
   var animClock = 0;
 
@@ -363,6 +364,27 @@ window.HoriHori.Render = (function () {
     }
   }
 
+  function triggerOverflowExplosion() {
+    shakeTimer = 0.55;
+    explosionFlashTimer = 0.35;
+    var ovColors = ["#ff3824", "#ff8c1a", "#ffe047", "#48e662", "#42f5e6", "#d45bff", "#ffffff"];
+    var layout = getBlockLayout();
+    var cx = layout.x + layout.size * 0.5;
+    var cy = layout.y + layout.size * 0.5;
+    spawnParticles(cx, cy, ovColors, 36, 2.2);
+    spawnParticles(24, height * 0.45, ovColors, 16, 1.9);
+    spawnParticles(width - 24, height * 0.45, ovColors, 16, 1.9);
+    spawnParticles(cx, layout.y + layout.size + 40, ovColors, 16, 1.8);
+  }
+
+  function triggerBigBangCrack() {
+    bigBangCrackTimer = 1.6;
+    shakeTimer = 0.6;
+    explosionFlashTimer = 0.35;
+    triggerRainbowConfetti();
+    triggerOverflowExplosion();
+  }
+
   function updateFpsSafety(dt) {
     if (dt <= 0.001) {
       return;
@@ -402,6 +424,9 @@ window.HoriHori.Render = (function () {
     }
     if (explosionFlashTimer > 0) {
       explosionFlashTimer = Math.max(0, explosionFlashTimer - dt);
+    }
+    if (bigBangCrackTimer > 0) {
+      bigBangCrackTimer = Math.max(0, bigBangCrackTimer - dt);
     }
     if (helperParticleCooldown > 0) {
       helperParticleCooldown = Math.max(0, helperParticleCooldown - dt);
@@ -966,6 +991,10 @@ window.HoriHori.Render = (function () {
     }
     var tntState = extras && extras.tntState;
     var floatingApple = extras && extras.floatingApple;
+    var ov = extras && extras.overflowState;
+    var isOvActive = Boolean(ov && ov.active);
+    var isOvGlitch = isOvActive && ov.elapsed < 0.45;
+    var isOvShattered = isOvActive && ov.elapsed >= 0.45;
 
     update(dt, biomeDef.id);
     ctx.imageSmoothingEnabled = false;
@@ -976,8 +1005,6 @@ window.HoriHori.Render = (function () {
     var scrollPx = (scrollOffset * layout.size) | 0;
     var worldDepth = state.depth - scrollOffset;
 
-    var wallW = drawShaftWalls(biomeDef, layout, worldDepth);
-
     var shakeX = 0;
     var shakeY = 0;
     if (shakeTimer > 0) {
@@ -986,100 +1013,116 @@ window.HoriHori.Render = (function () {
       shakeY = ((Math.random() - 0.5) * 2 * intensity) | 0;
     }
 
-    // 1. 足元の地層スタック（次の2段分のブロック）
-    for (var k = 2; k >= 1; k--) {
-      var nextDepth = state.depth + k;
-      var subBlock = State.getBlockForDepth(nextDepth);
-      var subCanvas = subBlock ? Sprites.getSpriteCanvas(subBlock.spriteId) : null;
-      var subY = (layout.y + k * layout.size + scrollPx) | 0;
-      if (subCanvas && subY < height) {
-        ctx.drawImage(subCanvas, layout.x, subY, layout.size, layout.size);
-        ctx.fillStyle = k === 1 ? "rgba(0, 0, 0, 0.34)" : "rgba(0, 0, 0, 0.58)";
-        ctx.fillRect(layout.x, subY, layout.size, layout.size);
-        ctx.strokeStyle = "#14100d";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(layout.x - 1, subY - 1, layout.size + 2, layout.size + 2);
+    if (isOvShattered) {
+      // Phase B & C: ブロック＆岩壁が砕け散り、超高速落下スピードライン
+      var lineColors = ["#ffffff", "#42f5e6", "#ffcf33", "#ff52d9", "#ff591c"];
+      for (var sl = 0; sl < 26; sl++) {
+        var lx = ((sl * 37 + ((animClock * 90) | 0)) % Math.max(40, width)) | 0;
+        var ly = (((sl * 53 + animClock * 980) % (height + 90)) - 60) | 0;
+        var lh = 28 + (sl % 4) * 14;
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = lineColors[sl % lineColors.length];
+        ctx.fillRect(lx, ly, (sl % 3 === 0) ? 4 : 2, lh);
       }
-    }
-
-    // 2. いま掘っているブロック本体
-    var squashPx = squashTimer > 0 ? Math.round((squashTimer / 0.16) * 6) : 0;
-    var bx = (layout.x + shakeX - squashPx) | 0;
-    var by = (layout.y + scrollPx + shakeY + squashPx) | 0;
-    var bw = (layout.size + squashPx * 2) | 0;
-    var bh = (layout.size - squashPx) | 0;
-
-    var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
-    var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : blockDef.spriteId);
-    var blockCanvas = Sprites.getSpriteCanvas(spriteId);
-    if (blockCanvas) {
-      ctx.drawImage(blockCanvas, bx, by, bw, bh);
-    }
-
-    if (isSealed) {
-      var auraAlpha = (0.45 + 0.35 * Math.sin(animClock * 5)).toFixed(2);
-      ctx.strokeStyle = "rgba(192, 132, 252, " + auraAlpha + ")";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
+      ctx.globalAlpha = 1;
     } else {
-      ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : "#14100d";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
-    }
+      var wallW = drawShaftWalls(biomeDef, layout, worldDepth);
 
-    if (flashTimer > 0) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
-      ctx.fillRect(bx, by, bw, bh);
-    } else if (tntState && tntState.active && tntState.hits > 0 && Math.floor(animClock * 12) % 2 === 0) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-      ctx.fillRect(bx, by, bw, bh);
-    }
-
-    if (!isSealed && !(tntState && tntState.active) && crackStage >= 1 && crackStage <= 4) {
-      var crackCanvas = Sprites.getSpriteCanvas("crack_" + crackStage);
-      if (crackCanvas) {
-        ctx.drawImage(crackCanvas, bx, by, bw, bh);
-      }
-    }
-
-    // 3. ツルハシ振りアニメーション（整数座標描画・回転なし）
-    var pickaxeId = "pickaxe_" + state.pickaxeLevel;
-    var pickaxeCanvas = Sprites.getFlippedSpriteCanvas(pickaxeId) || Sprites.getSpriteCanvas(pickaxeId);
-    if (pickaxeCanvas) {
-      var pSize = (layout.scale * 9) | 0;
-      var swingProgress = swingTimer > 0 ? (swingTimer / 0.18) : 0;
-      var swingDx = (-swingProgress * layout.scale * 2.4) | 0;
-      var swingDy = (swingProgress * layout.scale * 2.8) | 0;
-      var px = (layout.x + layout.size - pSize * 0.45 + swingDx) | 0;
-      var py = (layout.y - pSize * 0.45 + scrollPx + swingDy) | 0;
-      ctx.drawImage(pickaxeCanvas, px, py, pSize, pSize);
-    }
-
-    // 4. 仲間スウォーム描画（地上・レール・上空の3レイヤー、最大180体）
-    updateAndDrawHelpers(state, blockDef, layout, wallW, scrollPx, dt, extras && extras.feverSpeed);
-
-    // 4.5 おじゃま虫シルバーフィッシュ描画（中央ブロック左右フチ）
-    if (Array.isArray(state.silverfish) && state.silverfish.length > 0) {
-      var sfPositions = getSilverfishPositions(state.silverfish);
-      var sfNeeded = DATA.SILVERFISH_HITS_NEEDED || 3;
-      for (var sfIdx = 0; sfIdx < sfPositions.length; sfIdx++) {
-        var pos = sfPositions[sfIdx];
-        var sfCanvas = pos.facingRight
-          ? Sprites.getSpriteCanvas("silverfish")
-          : Sprites.getFlippedSpriteCanvas("silverfish");
-        if (sfCanvas) {
-          ctx.drawImage(sfCanvas, pos.x, pos.y, pos.size, pos.size);
+      // 1. 足元の地層スタック（次の2段分のブロック）
+      for (var k = 2; k >= 1; k--) {
+        var nextDepth = state.depth + k;
+        var subBlock = State.getBlockForDepth(nextDepth);
+        var subCanvas = subBlock ? Sprites.getSpriteCanvas(subBlock.spriteId) : null;
+        var subY = (layout.y + k * layout.size + scrollPx) | 0;
+        if (subCanvas && subY < height) {
+          ctx.drawImage(subCanvas, layout.x, subY, layout.size, layout.size);
+          ctx.fillStyle = k === 1 ? "rgba(0, 0, 0, 0.34)" : "rgba(0, 0, 0, 0.58)";
+          ctx.fillRect(layout.x, subY, layout.size, layout.size);
+          ctx.strokeStyle = "#14100d";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(layout.x - 1, subY - 1, layout.size + 2, layout.size + 2);
         }
-        var remainHits = Math.max(1, sfNeeded - pos.hits);
-        var dotsW = remainHits * 5 - 1;
-        var dotStartX = (pos.cx - dotsW * 0.5) | 0;
-        var dotY = (pos.y - 4) | 0;
-        for (var dIdx = 0; dIdx < remainHits; dIdx++) {
-          var dxDot = (dotStartX + dIdx * 5) | 0;
-          ctx.fillStyle = "#14100d";
-          ctx.fillRect(dxDot - 1, dotY - 1, 5, 5);
-          ctx.fillStyle = "#ffcf33";
-          ctx.fillRect(dxDot, dotY, 3, 3);
+      }
+
+      // 2. いま掘っているブロック本体
+      var squashPx = squashTimer > 0 ? Math.round((squashTimer / 0.16) * 6) : 0;
+      var bx = (layout.x + shakeX - squashPx) | 0;
+      var by = (layout.y + scrollPx + shakeY + squashPx) | 0;
+      var bw = (layout.size + squashPx * 2) | 0;
+      var bh = (layout.size - squashPx) | 0;
+
+      var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
+      var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : blockDef.spriteId);
+      var blockCanvas = Sprites.getSpriteCanvas(spriteId);
+      if (blockCanvas) {
+        ctx.drawImage(blockCanvas, bx, by, bw, bh);
+      }
+
+      if (isSealed) {
+        var auraAlpha = (0.45 + 0.35 * Math.sin(animClock * 5)).toFixed(2);
+        ctx.strokeStyle = "rgba(192, 132, 252, " + auraAlpha + ")";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
+      } else {
+        ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : "#14100d";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+      }
+
+      if (flashTimer > 0) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.fillRect(bx, by, bw, bh);
+      } else if (tntState && tntState.active && tntState.hits > 0 && Math.floor(animClock * 12) % 2 === 0) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.fillRect(bx, by, bw, bh);
+      }
+
+      if (!isSealed && !(tntState && tntState.active) && crackStage >= 1 && crackStage <= 4) {
+        var crackCanvas = Sprites.getSpriteCanvas("crack_" + crackStage);
+        if (crackCanvas) {
+          ctx.drawImage(crackCanvas, bx, by, bw, bh);
+        }
+      }
+
+      // 3. ツルハシ振りアニメーション（整数座標描画・回転なし）
+      var pickaxeId = "pickaxe_" + state.pickaxeLevel;
+      var pickaxeCanvas = Sprites.getFlippedSpriteCanvas(pickaxeId) || Sprites.getSpriteCanvas(pickaxeId);
+      if (pickaxeCanvas) {
+        var pSize = (layout.scale * 9) | 0;
+        var swingProgress = swingTimer > 0 ? (swingTimer / 0.18) : 0;
+        var swingDx = (-swingProgress * layout.scale * 2.4) | 0;
+        var swingDy = (swingProgress * layout.scale * 2.8) | 0;
+        var px = (layout.x + layout.size - pSize * 0.45 + swingDx) | 0;
+        var py = (layout.y - pSize * 0.45 + scrollPx + swingDy) | 0;
+        ctx.drawImage(pickaxeCanvas, px, py, pSize, pSize);
+      }
+
+      // 4. 仲間スウォーム描画（地上・レール・上空の3レイヤー、最大180体）
+      updateAndDrawHelpers(state, blockDef, layout, wallW, scrollPx, dt, extras && extras.feverSpeed);
+
+      // 4.5 おじゃま虫シルバーフィッシュ描画（中央ブロック左右フチ）
+      if (Array.isArray(state.silverfish) && state.silverfish.length > 0) {
+        var sfPositions = getSilverfishPositions(state.silverfish);
+        var sfNeeded = DATA.SILVERFISH_HITS_NEEDED || 3;
+        for (var sfIdx = 0; sfIdx < sfPositions.length; sfIdx++) {
+          var pos = sfPositions[sfIdx];
+          var sfCanvas = pos.facingRight
+            ? Sprites.getSpriteCanvas("silverfish")
+            : Sprites.getFlippedSpriteCanvas("silverfish");
+          if (sfCanvas) {
+            ctx.drawImage(sfCanvas, pos.x, pos.y, pos.size, pos.size);
+          }
+          var remainHits = Math.max(1, sfNeeded - pos.hits);
+          var dotsW = remainHits * 5 - 1;
+          var dotStartX = (pos.cx - dotsW * 0.5) | 0;
+          var dotY = (pos.y - 4) | 0;
+          for (var dIdx = 0; dIdx < remainHits; dIdx++) {
+            var dxDot = (dotStartX + dIdx * 5) | 0;
+            ctx.fillStyle = "#14100d";
+            ctx.fillRect(dxDot - 1, dotY - 1, 5, 5);
+            ctx.fillStyle = "#ffcf33";
+            ctx.fillRect(dxDot, dotY, 3, 3);
+          }
         }
       }
     }
@@ -1157,9 +1200,38 @@ window.HoriHori.Render = (function () {
     }
     ctx.globalAlpha = 1;
 
-    // 9. 爆発時の全画面白フラッシュ
+    // 9. Phase A グリッチ＆ビッグバンひび割れ＆爆発フラッシュ
+    if (isOvGlitch) {
+      var scanOffset = ((animClock * 160) | 0) % 16;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+      for (var gy = scanOffset; gy < height; gy += 16) {
+        ctx.fillRect(0, gy, width, 3);
+      }
+      var shift = ((Math.sin(animClock * 60) * 14) | 0);
+      ctx.fillStyle = "rgba(255, 40, 80, 0.24)";
+      ctx.fillRect(Math.max(0, shift), (height * 0.25) | 0, width - 20, 26);
+      ctx.fillStyle = "rgba(40, 245, 255, 0.24)";
+      ctx.fillRect(Math.max(0, -shift), (height * 0.58) | 0, width - 20, 22);
+    }
+
+    if (bigBangCrackTimer > 0) {
+      ctx.globalAlpha = Math.min(1, bigBangCrackTimer / 0.6);
+      var cxMid = (width * 0.5) | 0;
+      var cyMid = (height * 0.45) | 0;
+      for (var ray = 0; ray < 8; ray++) {
+        var ang = (ray / 8) * Math.PI * 2 + 0.2;
+        for (var seg = 1; seg <= 12; seg++) {
+          var rx = (cxMid + Math.cos(ang) * seg * 16 + ((seg % 2 === 0) ? 4 : -4)) | 0;
+          var ry = (cyMid + Math.sin(ang) * seg * 16 + ((seg % 2 === 1) ? 3 : -3)) | 0;
+          ctx.fillStyle = ray % 2 === 0 ? "#ffffff" : "#e879f9";
+          ctx.fillRect(rx, ry, 4, 4);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
     if (explosionFlashTimer > 0) {
-      ctx.fillStyle = "rgba(255, 255, 255, " + (explosionFlashTimer / 0.26 * 0.65).toFixed(2) + ")";
+      ctx.fillStyle = "rgba(255, 255, 255, " + (explosionFlashTimer / 0.35 * 0.72).toFixed(2) + ")";
       ctx.fillRect(0, 0, width, height);
     }
   }
@@ -1173,6 +1245,8 @@ window.HoriHori.Render = (function () {
     triggerBreak: triggerBreak,
     triggerTntHit: triggerTntHit,
     triggerExplosion: triggerExplosion,
+    triggerOverflowExplosion: triggerOverflowExplosion,
+    triggerBigBangCrack: triggerBigBangCrack,
     triggerAppleCatch: triggerAppleCatch,
     triggerRainbowConfetti: triggerRainbowConfetti,
     triggerDepthScroll: triggerDepthScroll,

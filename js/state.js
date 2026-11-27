@@ -56,6 +56,7 @@ window.HoriHori.State = (function () {
       missionIndex: 0,
       gameCleared: false,
       muryotaisuReached: false,
+      bigBangReached: false,
       prestigeUnlockedNotified: false,
       prestigeTutorialDone: false,
       discoveredBiomes: ["plains"],
@@ -66,6 +67,7 @@ window.HoriHori.State = (function () {
       silverfish: [],
       prestige: {
         count: 0,
+        bigBangCount: 0,
         netherStars: 0,
         totalStars: 0,
         skills: createDefaultSkills()
@@ -157,13 +159,21 @@ window.HoriHori.State = (function () {
     var merged = deepMerge(base, normalizedRaw);
     merged.saveVersion = DATA.SAVE_VERSION;
 
-    merged.coins = (typeof merged.coins === "number" && isFinite(merged.coins) && merged.coins >= 0) ? merged.coins : 0;
-    merged.totalEarned = (typeof merged.totalEarned === "number" && isFinite(merged.totalEarned) && merged.totalEarned >= 0) ? merged.totalEarned : 0;
-    if (typeof raw.runEarned === "number" && isFinite(raw.runEarned) && raw.runEarned >= 0) {
-      merged.runEarned = raw.runEarned;
+    function sanitizeNumOrInf(val) {
+      if (val === "__INFINITY__" || val === Infinity) {
+        return Infinity;
+      }
+      return (typeof val === "number" && isFinite(val) && val >= 0) ? val : 0;
+    }
+
+    merged.coins = sanitizeNumOrInf(merged.coins);
+    merged.totalEarned = sanitizeNumOrInf(merged.totalEarned);
+    if (raw.runEarned !== undefined) {
+      merged.runEarned = sanitizeNumOrInf(raw.runEarned);
     } else {
       merged.runEarned = merged.totalEarned;
     }
+    merged.bigBangReached = Boolean(merged.bigBangReached || merged.coins === Infinity || merged.totalEarned === Infinity);
     merged.depth = (typeof merged.depth === "number" && isFinite(merged.depth) && merged.depth >= 0) ? Math.floor(merged.depth) : 0;
     merged.lastSavedAt = (typeof merged.lastSavedAt === "number" && isFinite(merged.lastSavedAt) && merged.lastSavedAt > 0) ? merged.lastSavedAt : 0;
 
@@ -223,6 +233,8 @@ window.HoriHori.State = (function () {
     // prestige のサニタイズ
     merged.prestige.count = (typeof merged.prestige.count === "number" && isFinite(merged.prestige.count) && merged.prestige.count >= 0)
       ? Math.floor(merged.prestige.count) : 0;
+    merged.prestige.bigBangCount = (typeof merged.prestige.bigBangCount === "number" && isFinite(merged.prestige.bigBangCount) && merged.prestige.bigBangCount >= 0)
+      ? Math.floor(merged.prestige.bigBangCount) : 0;
     merged.prestige.netherStars = (typeof merged.prestige.netherStars === "number" && isFinite(merged.prestige.netherStars) && merged.prestige.netherStars >= 0)
       ? Math.floor(merged.prestige.netherStars) : 0;
     if (typeof raw.prestige === "object" && raw.prestige !== null && typeof raw.prestige.totalStars === "number" && isFinite(raw.prestige.totalStars)) {
@@ -384,7 +396,9 @@ window.HoriHori.State = (function () {
     }
     current.lastSavedAt = Date.now();
     try {
-      window.localStorage.setItem(DATA.SAVE_KEY, JSON.stringify(current));
+      window.localStorage.setItem(DATA.SAVE_KEY, JSON.stringify(current, function (k, v) {
+        return v === Infinity ? "__INFINITY__" : v;
+      }));
     } catch (e) {
       // プライベートモード等では無視
     }
@@ -795,6 +809,11 @@ window.HoriHori.State = (function () {
   function calcPendingNetherStars(state) {
     var s = state || get();
     var runCoins = typeof s.runEarned === "number" ? s.runEarned : s.totalEarned;
+    if (runCoins === Infinity) {
+      var harvestInf = getPrestigeSkillLevel(s, "star_harvest");
+      var eternalInf = getPrestigeSkillLevel(s, "eternal_core");
+      return Math.floor(1e24 * (1 + harvestInf * 0.2) * Math.pow(2, eternalInf));
+    }
     var base = runCoins >= DATA.PRESTIGE_MIN_COINS
       ? Math.floor(Math.pow(runCoins / DATA.PRESTIGE_MIN_COINS, 0.25))
       : 0;
@@ -808,6 +827,21 @@ window.HoriHori.State = (function () {
     var eternalLv = getPrestigeSkillLevel(s, "eternal_core");
     var mult = (1 + harvestLv * 0.2) * Math.pow(2, eternalLv);
     return Math.max(1, Math.floor(base * mult));
+  }
+
+  function getOverflowStats(state) {
+    var s = state || get();
+    var lv = getPrestigeSkillLevel(s, "overflow_boost");
+    return {
+      pierce: Math.min(DATA.OVERFLOW_MAX_PIERCE || 100, (DATA.OVERFLOW_BASE_PIERCE || 30) + lv * 10),
+      cooldownSec: Math.max(DATA.OVERFLOW_MIN_COOLDOWN_SEC || 15, (DATA.OVERFLOW_BASE_COOLDOWN_SEC || 45) - lv * 4)
+    };
+  }
+
+  function getBigBangMultiplier(state) {
+    var s = state || get();
+    var count = (s.prestige && s.prestige.bigBangCount) || 0;
+    return count > 0 ? Math.pow(1000, count) : 1;
   }
 
   function getPrestigeMultiplier(state) {
@@ -826,7 +860,7 @@ window.HoriHori.State = (function () {
     var voidMult = Math.pow(DATA.VOID_STONE_MULT, voidStoneLv);
     var infGateMult = Math.pow(10, infGateLv);
     var eternalMult = Math.pow(25, eternalCoreLv);
-    return starBase * glowMult * rebirthMult * voidMult * infGateMult * eternalMult;
+    return starBase * glowMult * rebirthMult * voidMult * infGateMult * eternalMult * getBigBangMultiplier(s);
   }
 
   function getPrestigeCoinMultiplier(state) {
@@ -834,7 +868,7 @@ window.HoriHori.State = (function () {
     var hunterLv = getPrestigeSkillLevel(s, "treasure_hunter");
     var forgeLv = getPrestigeSkillLevel(s, "cosmic_forge");
     var infGateLv = getPrestigeSkillLevel(s, "infinity_gate");
-    return (1 + hunterLv * 0.25) * Math.pow(3, forgeLv) * Math.pow(10, infGateLv);
+    return (1 + hunterLv * 0.25) * Math.pow(3, forgeLv) * Math.pow(10, infGateLv) * getBigBangMultiplier(s);
   }
 
   function getPotionChargeMultiplier(state) {
@@ -1115,6 +1149,7 @@ window.HoriHori.State = (function () {
     next.runEarned = 0;
     next.gameCleared = prev.gameCleared;
     next.muryotaisuReached = prev.muryotaisuReached;
+    next.bigBangReached = Boolean(prev.bigBangReached);
     next.prestigeUnlockedNotified = true;
     next.prestigeTutorialDone = true;
     next.treasures = Array.isArray(prev.treasures) ? prev.treasures.slice() : [];
@@ -1164,6 +1199,8 @@ window.HoriHori.State = (function () {
     getPrestigeMultiplier: getPrestigeMultiplier,
     getPrestigeCoinMultiplier: getPrestigeCoinMultiplier,
     getPotionChargeMultiplier: getPotionChargeMultiplier,
+    getOverflowStats: getOverflowStats,
+    getBigBangMultiplier: getBigBangMultiplier,
     getFeverStats: getFeverStats,
     getOfflineRate: getOfflineRate,
     getCritChance: getCritChance,

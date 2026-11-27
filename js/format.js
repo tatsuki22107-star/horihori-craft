@@ -12,6 +12,9 @@ window.HoriHori.Format = (function () {
   ];
 
   function formatNumber(value, hiraganaMode) {
+    if (value === Infinity) {
+      return "∞ (オーバーフロー)";
+    }
     if (typeof value !== "number" || !isFinite(value) || value <= 0) {
       return "0";
     }

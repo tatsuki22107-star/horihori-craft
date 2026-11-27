@@ -486,6 +486,90 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function playOverflow() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+
+    // 1. 電子的な上昇グリッチ音（0.0〜0.45秒）
+    var glitchFreqs = [330, 440, 587, 784, 1046, 1396, 1760];
+    for (var i = 0; i < glitchFreqs.length; i++) {
+      var gOsc = audio.createOscillator();
+      var gGain = audio.createGain();
+      var t = now + i * 0.06;
+      gOsc.type = i % 2 === 0 ? "square" : "sawtooth";
+      gOsc.frequency.setValueAtTime(glitchFreqs[i], t);
+      softAttackGain(gGain, 0.16, t, t + 0.07);
+      gOsc.connect(gGain);
+      gGain.connect(masterGain);
+      gOsc.start(t);
+      gOsc.stop(t + 0.075);
+    }
+
+    // 2. 0.45秒: 重低音衝撃波＋砕け散るノイズ＋和音
+    var hitAt = now + 0.45;
+    var subOsc = audio.createOscillator();
+    var subGain = audio.createGain();
+    subOsc.type = "sawtooth";
+    subOsc.frequency.setValueAtTime(95, hitAt);
+    subOsc.frequency.exponentialRampToValueAtTime(22, hitAt + 0.55);
+    softAttackGain(subGain, 0.42, hitAt, hitAt + 0.58);
+    subOsc.connect(subGain);
+    subGain.connect(masterGain);
+    subOsc.start(hitAt);
+    subOsc.stop(hitAt + 0.6);
+
+    if (noiseBuffer) {
+      var n1 = audio.createBufferSource();
+      n1.buffer = noiseBuffer;
+      var f1 = audio.createBiquadFilter();
+      f1.type = "lowpass";
+      f1.frequency.setValueAtTime(1400, hitAt);
+      f1.frequency.exponentialRampToValueAtTime(140, hitAt + 0.45);
+      var ng1 = audio.createGain();
+      softAttackGain(ng1, 0.4, hitAt, hitAt + 0.48);
+      n1.connect(f1);
+      f1.connect(ng1);
+      ng1.connect(masterGain);
+      n1.start(hitAt);
+      n1.stop(hitAt + 0.5);
+
+      var n2 = audio.createBufferSource();
+      n2.buffer = noiseBuffer;
+      var f2 = audio.createBiquadFilter();
+      f2.type = "highpass";
+      f2.frequency.setValueAtTime(2200, hitAt);
+      var ng2 = audio.createGain();
+      softAttackGain(ng2, 0.25, hitAt, hitAt + 0.35);
+      n2.connect(f2);
+      f2.connect(ng2);
+      ng2.connect(masterGain);
+      n2.start(hitAt);
+      n2.stop(hitAt + 0.36);
+    }
+
+    var chord = [523.25, 659.25, 783.99, 1046.5, 1567.98];
+    for (var c = 0; c < chord.length; c++) {
+      var cOsc = audio.createOscillator();
+      var cGain = audio.createGain();
+      cOsc.type = "triangle";
+      cOsc.frequency.setValueAtTime(chord[c], hitAt);
+      softAttackGain(cGain, 0.16, hitAt, hitAt + 0.65);
+      cOsc.connect(cGain);
+      cGain.connect(masterGain);
+      cOsc.start(hitAt);
+      cOsc.stop(hitAt + 0.68);
+    }
+  }
+
   return {
     unlock: unlock,
     setEnabled: setEnabled,
@@ -500,6 +584,7 @@ window.HoriHori.Sound = (function () {
     playExplosion: playExplosion,
     playPop: playPop,
     playPotion: playPotion,
+    playOverflow: playOverflow,
     _getScaleStep: function () { return coinScaleStep; }
   };
 })();

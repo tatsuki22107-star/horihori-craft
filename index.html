@@ -46,6 +46,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <span id="bigbang-badge" class="bigbang-badge hidden" aria-label="ビッグバン">🌌</span>
         <span id="crown-badge" class="crown-badge hidden" aria-label="むりょうたいすう">👑</span>
         <button type="button" id="btn-open-prestige" class="mc-prestige-btn hidden" aria-label="あたらしいワールド">🌟</button>
         <button type="button" id="btn-toggle-lang" class="mc-icon-btn" aria-label="もじきりかえ">あ</button>
@@ -91,6 +92,7 @@
       <div id="mining-hud">
         <div id="mission-bar" class="mission-bar">
           <span id="mission-bar-text" class="mission-bar-text">🎯 いまの もくひょう：ブロックを 1こ ほろう！</span>
+          <span id="overflow-chip" class="overflow-chip hidden">⚡ READY</span>
         </div>
 
         <button type="button" id="btn-open-map" class="hud-goal-card" aria-label="ぼうけんマップ">
@@ -120,6 +122,7 @@
           </div>
         </div>
 
+        <div id="overflow-banner" class="overflow-banner hidden">⚠️ OVERFLOW !! げんかい とっぱ！</div>
         <div id="biome-banner" class="biome-banner hidden"></div>
         <div id="treasure-toast" class="treasure-toast hidden"></div>
         <div id="tutorial-toast" class="tutorial-toast hidden"></div>
@@ -267,6 +270,7 @@
         <button type="button" id="btn-buy-pskill" class="mc-buy-btn pdetail-buy-btn">🌟 1</button>
       </div>
       <div class="prestige-footer">
+        <button type="button" id="btn-bigbang-prestige" class="mc-start-btn bigbang-prestige-btn hidden">🌌 ビッグバンてんせい</button>
         <button type="button" id="btn-depart-world" class="mc-start-btn prestige-depart-btn">🚀 このせかいへ しゅっぱつ！</button>
       </div>
     </div>
@@ -282,6 +286,19 @@
           <div id="muryotaisu-sub" class="muryotaisu-sub">むりょうたいすう に とどいたよ！</div>
           <p id="muryotaisu-desc" class="muryotaisu-desc"></p>
           <button type="button" id="btn-muryotaisu-ok" class="mc-start-btn">やったー！</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bigbang-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card bigbang-card">
+        <div class="modal-header clear-header">
+          <span id="bigbang-title" class="modal-title">🌌 ビッグバン たっせい！</span>
+        </div>
+        <div class="clear-body">
+          <div id="bigbang-sub" class="muryotaisu-sub">うちゅうの げんかいを こえた！</div>
+          <p id="bigbang-desc" class="muryotaisu-desc"></p>
+          <button type="button" id="btn-bigbang-ok" class="mc-start-btn">すごい！！</button>
         </div>
       </div>
     </div>
