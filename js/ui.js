@@ -1957,9 +1957,10 @@ window.HoriHori.UI = (function () {
     els.tabBtnHelpers.textContent = t.tabHelpers;
     els.tabBtnZukan.textContent = t.tabZukan;
     if (els.btnToggleAutobuy) {
-      var hasAuto = State.hasAnyAutoBuyer ? State.hasAnyAutoBuyer(s) : false;
+      var hasAuto = Boolean(State.hasAnyAutoBuyer && State.hasAnyAutoBuyer(s));
       var autoOn = !(s.settings && s.settings.autoBuyEnabled === false);
       els.btnToggleAutobuy.classList.toggle("hidden", !hasAuto);
+      els.btnToggleAutobuy.style.display = hasAuto ? "" : "none";
       els.btnToggleAutobuy.classList.toggle("is-on", autoOn);
       els.btnToggleAutobuy.textContent = autoOn ? t.autoBuyOn : t.autoBuyOff;
     }
@@ -2646,10 +2647,19 @@ window.HoriHori.UI = (function () {
   }
 
   function start() {
+    prestigeOpen = false;
+    bigBangModalOpen = false;
+    settingsOpen = false;
+    mapOpen = false;
+    clearModalOpen = false;
+    muryotaisuOpen = false;
     cacheElements();
     Render.init(els.canvas);
     bindEvents();
     Engine.init(updateUI);
+    if (Engine.setPaused) {
+      Engine.setPaused(false);
+    }
     switchTab(activeTab);
     registerServiceWorker();
   }

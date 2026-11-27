@@ -212,8 +212,8 @@ window.HoriHori.State = (function () {
 
     merged.coins = Math.max(0, safeNum(merged.coins, 0));
     merged.totalEarned = Math.max(0, safeNum(merged.totalEarned, 0));
-    if (raw.runEarned !== undefined && raw.runEarned !== null) {
-      merged.runEarned = Math.max(0, safeNum(merged.runEarned, 0));
+    if (typeof raw.runEarned === "number" && Number.isFinite(raw.runEarned) && raw.runEarned >= 0) {
+      merged.runEarned = raw.runEarned;
     } else {
       merged.runEarned = merged.totalEarned;
     }
@@ -850,10 +850,13 @@ window.HoriHori.State = (function () {
 
   function hasAnyAutoBuyer(state) {
     var s = state || get();
-    return (
-      getPrestigeSkillLevel(s, "auto_pickaxe") >= 1 ||
-      getPrestigeSkillLevel(s, "auto_ability") >= 1 ||
-      getPrestigeSkillLevel(s, "auto_helper") >= 1
+    if (!s || !s.prestige || !s.prestige.skills) {
+      return false;
+    }
+    return Boolean(
+      safeNum(s.prestige.skills.auto_pickaxe, 0) >= 1 ||
+      safeNum(s.prestige.skills.auto_ability, 0) >= 1 ||
+      safeNum(s.prestige.skills.auto_helper, 0) >= 1
     );
   }
 

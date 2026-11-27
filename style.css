@@ -31,10 +31,13 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: #1c1611;
+  background: #14110e;
+  background-color: #14110e;
   color: var(--text-light);
   font-family: "Hiragino Maru Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
 }
@@ -43,11 +46,14 @@ body {
   position: relative;
   width: 100%;
   max-width: 480px;
+  min-height: 100vh;
+  min-height: 100dvh;
   height: 100dvh;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: var(--wood-dark);
+  background: #14110e;
+  background-color: #14110e;
   border-left: 2px solid var(--border-dark);
   border-right: 2px solid var(--border-dark);
 }
@@ -116,7 +122,7 @@ body {
 
 .stat-label {
   font-size: 9px;
-  color: var(--text-muted);
+  color: #e5dcc8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -124,24 +130,33 @@ body {
 
 .stat-value {
   font-size: 12px;
-  font-weight: 800;
-  color: var(--gold-main);
+  font-weight: 900;
+  color: #ffcf33;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#stat-depth-box .stat-value {
-  color: #8be0ff;
+#val-coins {
+  color: #ffcf33 !important;
 }
 
-#stat-power-box .stat-value {
-  color: #a8ff78;
+#stat-depth-box .stat-value,
+#val-depth {
+  color: #8be0ff !important;
+}
+
+#stat-power-box .stat-value,
+#val-power {
+  color: #a8ff78 !important;
   font-size: 11px;
+  font-weight: 900;
 }
 
-#stat-power-box .stat-value.dps-val {
-  color: #ffb84d;
+#stat-power-box .stat-value.dps-val,
+#val-dps {
+  color: #ffb84d !important;
+  font-weight: 900;
 }
 
 .header-actions {
@@ -172,9 +187,10 @@ body {
   box-shadow: inset 2px 2px 0 var(--stone-dark);
 }
 
-/* 2. 中央Canvas採掘エリア (55%) */
+/* 2. 中央Canvas採掘エリア (可変) */
 #mining-area {
-  height: 55dvh;
+  flex: 1 1 auto;
+  min-height: 0;
   position: relative;
   overflow: hidden;
   background: #233022;
@@ -383,7 +399,7 @@ body {
 /* チュートリアル Step 0 指ガイド */
 .tap-hint {
   margin-top: auto;
-  margin-bottom: 4px;
+  margin-bottom: 10px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -393,6 +409,11 @@ body {
   font-size: 13px;
   font-weight: 800;
   color: #ffe58f;
+  pointer-events: none;
+}
+
+.tap-hint * {
+  pointer-events: none;
 }
 
 .tap-hint.hidden {
@@ -506,7 +527,7 @@ body {
 }
 
 .autobuy-toggle-btn.hidden {
-  display: none;
+  display: none !important;
 }
 
 .tab-btn.has-badge::after {
@@ -1532,7 +1553,8 @@ body {
 /* マルチデバイス・セーフエリア＆流体レスポンシブ最適化 */
 html,
 body {
-  background: radial-gradient(circle at center, #261e19 0%, #120e0c 100%);
+  background: #14110e;
+  background-color: #14110e;
 }
 
 #app {
@@ -1550,6 +1572,7 @@ body {
   #app {
     max-width: 460px;
     height: min(100dvh, 880px);
+    min-height: 0;
     border: 3px solid #14100d;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
   }
@@ -1557,12 +1580,15 @@ body {
 
 #status-bar {
   height: auto;
-  min-height: calc(clamp(50px, 9.5dvh, 64px) + env(safe-area-inset-top));
-  padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+  min-height: calc(clamp(48px, 9dvh, 60px) + env(safe-area-inset-top));
+  padding: calc(4px + env(safe-area-inset-top)) 4px 4px;
+  background: #1c1611;
+  background-color: #1c1611;
 }
 
 #bottom-panel {
   height: calc(35dvh + env(safe-area-inset-bottom));
+  background-color: #14110e;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -1748,59 +1774,66 @@ body {
 }
 
 #status-bar {
-  min-height: calc(clamp(46px, 8.5dvh, 56px) + env(safe-area-inset-top));
-  padding: calc(3px + env(safe-area-inset-top)) 6px 3px;
-  gap: 4px;
-}
-
-.stat-group {
-  gap: 4px;
-}
-
-.stat-pill {
-  padding: 3px 4px;
+  min-height: calc(clamp(44px, 8dvh, 54px) + env(safe-area-inset-top));
+  padding: calc(3px + env(safe-area-inset-top)) 4px 3px;
   gap: 3px;
 }
 
+.stat-group {
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stat-pill {
+  padding: 2px 3px;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
 #stat-coins-box {
-  flex: 1.15;
+  flex: 1.05;
 }
 
 #stat-depth-box {
-  flex: 0.72;
+  flex: 0.68;
 }
 
 #stat-power-box {
-  flex: 1.35;
+  flex: 1.25;
 }
 
 #status-bar .pixel-icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 .stat-label {
-  font-size: 9px;
+  font-size: 8.5px;
 }
 
 .stat-value {
-  font-size: clamp(10px, 2.8vw, 12px);
+  font-size: clamp(9.5px, 2.6vw, 11.5px);
   letter-spacing: -0.02em;
   overflow: visible;
   text-overflow: clip;
 }
 
 #stat-power-box .stat-value {
-  font-size: clamp(9.5px, 2.6vw, 11px);
+  font-size: clamp(9.5px, 2.5vw, 11px);
 }
 
 .header-actions {
-  gap: 3px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .mc-icon-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
 }
 
 .mc-prestige-btn {
