@@ -3,8 +3,43 @@ window.HoriHori = window.HoriHori || {};
 window.HoriHori.Sound = (function () {
   var ctx = null;
   var masterGain = null;
+  var lowpassFilter = null;
   var noiseBuffer = null;
   var enabled = true;
+
+  // 同時発音スロットリング＆ヨナ抜き音階
+  var lastPlayTimes = {};
+  var MIN_INTERVALS = {
+    hit: 45,
+    break: 75,
+    coin: 65,
+    crit: 80
+  };
+  var PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+  var coinScaleStep = 0;
+  var lastCoinAt = 0;
+
+  function canPlay(kind) {
+    var minMs = MIN_INTERVALS[kind] || 0;
+    if (minMs <= 0) {
+      return true;
+    }
+    var nowMs = Date.now();
+    var prev = lastPlayTimes[kind] || 0;
+    if (nowMs - prev < minMs) {
+      return false;
+    }
+    lastPlayTimes[kind] = nowMs;
+    return true;
+  }
+
+  function softAttackGain(gainNode, peak, startAt, endAt) {
+    var safeEnd = Math.max(startAt + 0.015, endAt);
+    var attackEnd = Math.min(startAt + 0.003, safeEnd - 0.005);
+    gainNode.gain.setValueAtTime(0.0001, startAt);
+    gainNode.gain.linearRampToValueAtTime(peak, attackEnd);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, safeEnd);
+  }
 
   function ensureContext() {
     if (!enabled) {
@@ -21,10 +56,15 @@ window.HoriHori.Sound = (function () {
       compressor.knee.setValueAtTime(12, ctx.currentTime);
       compressor.ratio.setValueAtTime(6, ctx.currentTime);
 
+      lowpassFilter = ctx.createBiquadFilter();
+      lowpassFilter.type = "lowpass";
+      lowpassFilter.frequency.setValueAtTime(3000, ctx.currentTime);
+
       masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(0.45, ctx.currentTime);
 
-      masterGain.connect(compressor);
+      masterGain.connect(lowpassFilter);
+      lowpassFilter.connect(compressor);
       compressor.connect(ctx.destination);
 
       // 短いノイズバッファを事前生成
@@ -55,8 +95,19 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function nextPentatonicFreq() {
+    var nowMs = Date.now();
+    if (nowMs - lastCoinAt > 1200) {
+      coinScaleStep = 0;
+    }
+    lastCoinAt = nowMs;
+    var freq = PENTATONIC[coinScaleStep % PENTATONIC.length];
+    coinScaleStep = (coinScaleStep + 1) % PENTATONIC.length;
+    return freq;
+  }
+
   function playHit(material) {
-    if (!enabled) {
+    if (!enabled || !canPlay("hit")) {
       return;
     }
     var audio = ensureContext();
@@ -70,28 +121,24 @@ window.HoriHori.Sound = (function () {
     var now = audio.currentTime;
     var jitter = 0.92 + Math.random() * 0.16;
 
-    // 1. 芯のある打撃トーン
     var osc = audio.createOscillator();
     var gain = audio.createGain();
 
     if (material === "dirt") {
       osc.type = "triangle";
       osc.frequency.setValueAtTime(185 * jitter, now);
-      osc.frequency.exponentialRampToValueAtTime(70, now + 0.065);
-      gain.gain.setValueAtTime(0.28, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(70 * jitter, now + 0.065);
+      softAttackGain(gain, 0.28, now, now + 0.07);
     } else if (material === "gem" || material === "ore") {
       osc.type = "square";
       osc.frequency.setValueAtTime(520 * jitter, now);
-      osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(220 * jitter, now + 0.06);
+      softAttackGain(gain, 0.15, now, now + 0.065);
     } else {
       osc.type = "square";
       osc.frequency.setValueAtTime(320 * jitter, now);
-      osc.frequency.exponentialRampToValueAtTime(110, now + 0.055);
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(110 * jitter, now + 0.055);
+      softAttackGain(gain, 0.17, now, now + 0.06);
     }
 
     osc.connect(gain);
@@ -99,17 +146,15 @@ window.HoriHori.Sound = (function () {
     osc.start(now);
     osc.stop(now + 0.075);
 
-    // 2. カツッという表面ノイズ
     if (noiseBuffer) {
       var noise = audio.createBufferSource();
       noise.buffer = noiseBuffer;
       var filter = audio.createBiquadFilter();
       filter.type = "bandpass";
-      filter.frequency.setValueAtTime(material === "dirt" ? 900 : 2100, now);
+      filter.frequency.setValueAtTime((material === "dirt" ? 900 : 2100) * jitter, now);
 
       var nGain = audio.createGain();
-      nGain.gain.setValueAtTime(0.16, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      softAttackGain(nGain, 0.15, now, now + 0.045);
 
       noise.connect(filter);
       filter.connect(nGain);
@@ -119,8 +164,29 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function playCoin() {
+    if (!enabled || !canPlay("coin")) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    var now = audio.currentTime;
+    var root = nextPentatonicFreq();
+    var osc = audio.createOscillator();
+    var gain = audio.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(root, now);
+    softAttackGain(gain, 0.16, now, now + 0.12);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
   function playBreak() {
-    if (!enabled) {
+    if (!enabled || !canPlay("break")) {
       return;
     }
     var audio = ensureContext();
@@ -129,31 +195,28 @@ window.HoriHori.Sound = (function () {
     }
 
     var now = audio.currentTime;
+    var jitter = 0.92 + Math.random() * 0.16;
 
-    // 低音インパクト
     var osc = audio.createOscillator();
     var gain = audio.createGain();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(170, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-    gain.gain.setValueAtTime(0.32, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.frequency.setValueAtTime(170 * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(42 * jitter, now + 0.14);
+    softAttackGain(gain, 0.28, now, now + 0.15);
     osc.connect(gain);
     gain.connect(masterGain);
     osc.start(now);
     osc.stop(now + 0.16);
 
-    // 破片ノイズ
     if (noiseBuffer) {
       var noise = audio.createBufferSource();
       noise.buffer = noiseBuffer;
       var filter = audio.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.setValueAtTime(1600 * jitter, now);
       filter.frequency.exponentialRampToValueAtTime(300, now + 0.16);
       var nGain = audio.createGain();
-      nGain.gain.setValueAtTime(0.3, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      softAttackGain(nGain, 0.26, now, now + 0.17);
       noise.connect(filter);
       filter.connect(nGain);
       nGain.connect(masterGain);
@@ -161,20 +224,21 @@ window.HoriHori.Sound = (function () {
       noise.stop(now + 0.18);
     }
 
-    // 破壊ごほうびコイン音（ピロン♪）
-    var notes = [880, 1318.5];
-    for (var i = 0; i < notes.length; i++) {
-      var cOsc = audio.createOscillator();
-      var cGain = audio.createGain();
-      var startAt = now + 0.04 + i * 0.055;
-      cOsc.type = "sine";
-      cOsc.frequency.setValueAtTime(notes[i], startAt);
-      cGain.gain.setValueAtTime(0.18, startAt);
-      cGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.14);
-      cOsc.connect(cGain);
-      cGain.connect(masterGain);
-      cOsc.start(startAt);
-      cOsc.stop(startAt + 0.15);
+    if (canPlay("coin")) {
+      var root = nextPentatonicFreq();
+      var notes = [root, root * 1.5];
+      for (var i = 0; i < notes.length; i++) {
+        var cOsc = audio.createOscillator();
+        var cGain = audio.createGain();
+        var startAt = now + 0.04 + i * 0.055;
+        cOsc.type = "sine";
+        cOsc.frequency.setValueAtTime(notes[i], startAt);
+        softAttackGain(cGain, 0.16, startAt, startAt + 0.14);
+        cOsc.connect(cGain);
+        cGain.connect(masterGain);
+        cOsc.start(startAt);
+        cOsc.stop(startAt + 0.15);
+      }
     }
   }
 
@@ -195,8 +259,7 @@ window.HoriHori.Sound = (function () {
       var t = now + i * 0.065;
       osc.type = "triangle";
       osc.frequency.setValueAtTime(freqs[i], t);
-      gain.gain.setValueAtTime(0.24, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      softAttackGain(gain, 0.22, t, t + 0.18);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(t);
@@ -219,8 +282,7 @@ window.HoriHori.Sound = (function () {
     osc.type = "sawtooth";
     osc.frequency.setValueAtTime(110, now);
     osc.frequency.exponentialRampToValueAtTime(28, now + 0.32);
-    gain.gain.setValueAtTime(0.42, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    softAttackGain(gain, 0.38, now, now + 0.34);
     osc.connect(gain);
     gain.connect(masterGain);
     osc.start(now);
@@ -234,8 +296,7 @@ window.HoriHori.Sound = (function () {
       filter.frequency.setValueAtTime(900, now);
       filter.frequency.exponentialRampToValueAtTime(120, now + 0.32);
       var nGain = audio.createGain();
-      nGain.gain.setValueAtTime(0.45, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      softAttackGain(nGain, 0.42, now, now + 0.34);
       noise.connect(filter);
       filter.connect(nGain);
       nGain.connect(masterGain);
@@ -245,7 +306,7 @@ window.HoriHori.Sound = (function () {
   }
 
   function playCritHit() {
-    if (!enabled) {
+    if (!enabled || !canPlay("crit")) {
       return;
     }
     var audio = ensureContext();
@@ -257,28 +318,25 @@ window.HoriHori.Sound = (function () {
     }
 
     var now = audio.currentTime;
+    var jitter = 0.92 + Math.random() * 0.16;
 
-    // 鋭い高音アタック
     var hi = audio.createOscillator();
     var hiGain = audio.createGain();
     hi.type = "sawtooth";
-    hi.frequency.setValueAtTime(920, now);
-    hi.frequency.exponentialRampToValueAtTime(260, now + 0.11);
-    hiGain.gain.setValueAtTime(0.24, now);
-    hiGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    hi.frequency.setValueAtTime(920 * jitter, now);
+    hi.frequency.exponentialRampToValueAtTime(260 * jitter, now + 0.11);
+    softAttackGain(hiGain, 0.22, now, now + 0.12);
     hi.connect(hiGain);
     hiGain.connect(masterGain);
     hi.start(now);
     hi.stop(now + 0.13);
 
-    // 重みのある低音パンチ
     var lo = audio.createOscillator();
     var loGain = audio.createGain();
     lo.type = "triangle";
-    lo.frequency.setValueAtTime(180, now);
-    lo.frequency.exponentialRampToValueAtTime(52, now + 0.13);
-    loGain.gain.setValueAtTime(0.36, now);
-    loGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    lo.frequency.setValueAtTime(180 * jitter, now);
+    lo.frequency.exponentialRampToValueAtTime(52 * jitter, now + 0.13);
+    softAttackGain(loGain, 0.32, now, now + 0.14);
     lo.connect(loGain);
     loGain.connect(masterGain);
     lo.start(now);
@@ -301,8 +359,7 @@ window.HoriHori.Sound = (function () {
       var t = now + i * 0.045;
       osc.type = "sine";
       osc.frequency.setValueAtTime(freqs[i], t);
-      gain.gain.setValueAtTime(0.2, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      softAttackGain(gain, 0.18, t, t + 0.16);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(t);
@@ -329,8 +386,7 @@ window.HoriHori.Sound = (function () {
     filter.frequency.setValueAtTime(2400, now);
 
     var nGain = audio.createGain();
-    nGain.gain.setValueAtTime(0.24, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    softAttackGain(nGain, 0.22, now, now + 0.24);
 
     noise.connect(filter);
     filter.connect(nGain);
@@ -358,8 +414,7 @@ window.HoriHori.Sound = (function () {
       var t = now + i * 0.075;
       osc.type = "triangle";
       osc.frequency.setValueAtTime(freqs[i], t);
-      gain.gain.setValueAtTime(0.22, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      softAttackGain(gain, 0.2, t, t + 0.28);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(t);
@@ -385,8 +440,7 @@ window.HoriHori.Sound = (function () {
     osc.type = "sine";
     osc.frequency.setValueAtTime(240, now);
     osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
-    gain.gain.setValueAtTime(0.32, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    softAttackGain(gain, 0.3, now, now + 0.11);
     osc.connect(gain);
     gain.connect(masterGain);
     osc.start(now);
@@ -398,8 +452,7 @@ window.HoriHori.Sound = (function () {
     pop2.type = "triangle";
     pop2.frequency.setValueAtTime(980, t2);
     pop2.frequency.exponentialRampToValueAtTime(1480, t2 + 0.07);
-    gain2.gain.setValueAtTime(0.2, t2);
-    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.08);
+    softAttackGain(gain2, 0.18, t2, t2 + 0.08);
     pop2.connect(gain2);
     gain2.connect(masterGain);
     pop2.start(t2);
@@ -425,8 +478,7 @@ window.HoriHori.Sound = (function () {
       var t = now + i * 0.055;
       osc.type = "sine";
       osc.frequency.setValueAtTime(freqs[i], t);
-      gain.gain.setValueAtTime(0.22, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      softAttackGain(gain, 0.2, t, t + 0.18);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(t);
@@ -438,6 +490,7 @@ window.HoriHori.Sound = (function () {
     unlock: unlock,
     setEnabled: setEnabled,
     playHit: playHit,
+    playCoin: playCoin,
     playCritHit: playCritHit,
     playBreak: playBreak,
     playLucky: playLucky,
@@ -446,6 +499,7 @@ window.HoriHori.Sound = (function () {
     playLevelUp: playLevelUp,
     playExplosion: playExplosion,
     playPop: playPop,
-    playPotion: playPotion
+    playPotion: playPotion,
+    _getScaleStep: function () { return coinScaleStep; }
   };
 })();

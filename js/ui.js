@@ -15,7 +15,9 @@ window.HoriHori.UI = (function () {
   var clearModalOpen = false;
   var clearStats = null;
   var prestigeOpen = false;
-  var prestigeTab = "reset"; // "reset" | "shop"
+  var selectedPrestigeSkillId = "star_glow";
+  var prestigeTreeCentered = false;
+  var portalTransTimer = null;
   var muryotaisuOpen = false;
   var confirmReset = false;
   var confirmResetTimer = null;
@@ -79,6 +81,7 @@ window.HoriHori.UI = (function () {
 
     els.crownBadge = document.getElementById("crown-badge");
     els.btnOpenPrestige = document.getElementById("btn-open-prestige");
+    els.prestigeGuideBubble = document.getElementById("prestige-guide-bubble");
     els.btnToggleLang = document.getElementById("btn-toggle-lang");
     els.btnToggleSound = document.getElementById("btn-toggle-sound");
     els.btnOpenSettings = document.getElementById("btn-open-settings");
@@ -146,13 +149,30 @@ window.HoriHori.UI = (function () {
     els.clearStatTreasuresVal = document.getElementById("clear-stat-treasures-val");
     els.btnClearContinue = document.getElementById("btn-clear-continue");
 
-    els.prestigeModal = document.getElementById("prestige-modal");
-    els.prestigeModalTitle = document.getElementById("prestige-modal-title");
+    els.prestigeScreen = document.getElementById("prestige-screen");
+    els.prestigeScreenTitle = document.getElementById("prestige-screen-title");
     els.btnClosePrestige = document.getElementById("btn-close-prestige");
-    els.ptabReset = document.getElementById("ptab-reset");
-    els.ptabShop = document.getElementById("ptab-shop");
-    els.prestigeTabBtns = document.querySelectorAll(".prestige-tab-btn");
-    els.prestigeModalBody = document.getElementById("prestige-modal-body");
+    els.pstatStarsLabel = document.getElementById("pstat-stars-label");
+    els.pstatStarsVal = document.getElementById("pstat-stars-val");
+    els.pstatPendingLabel = document.getElementById("pstat-pending-label");
+    els.pstatPendingVal = document.getElementById("pstat-pending-val");
+    els.pstatBonusLabel = document.getElementById("pstat-bonus-label");
+    els.pstatBonusVal = document.getElementById("pstat-bonus-val");
+    els.prestigeStepGuide = document.getElementById("prestige-step-guide");
+    els.prestigeKeepNote = document.getElementById("prestige-keep-note");
+    els.prestigeResetNote = document.getElementById("prestige-reset-note");
+    els.btnDoPrestige = document.getElementById("btn-do-prestige");
+    els.prestigeTreeViewport = document.getElementById("prestige-tree-viewport");
+    els.prestigeTreeSvg = document.getElementById("prestige-tree-svg");
+    els.prestigeTreeNodes = document.getElementById("prestige-tree-nodes");
+    els.pdetailIcon = document.getElementById("pdetail-icon");
+    els.pdetailName = document.getElementById("pdetail-name");
+    els.pdetailLv = document.getElementById("pdetail-lv");
+    els.pdetailDesc = document.getElementById("pdetail-desc");
+    els.prestigeDetailBar = document.getElementById("prestige-detail-bar");
+    els.btnBuyPskill = document.getElementById("btn-buy-pskill");
+    els.btnDepartWorld = document.getElementById("btn-depart-world");
+    els.portalTransition = document.getElementById("portal-transition");
 
     els.muryotaisuModal = document.getElementById("muryotaisu-modal");
     els.muryotaisuTitle = document.getElementById("muryotaisu-title");
@@ -414,7 +434,31 @@ window.HoriHori.UI = (function () {
       cache.guideEl.style.display = "none";
     }
 
-    for (var i = 0; i < cache.items.length; i++) {
+    var lockedItems = [];
+    var i;
+    for (i = 0; i < cache.items.length; i++) {
+      var r = cache.items[i];
+      var rLv = (s.abilities && s.abilities[r.def.id]) || 0;
+      var rUnlocked = State.isAbilityUnlocked(s, r.def.id);
+      if (!rUnlocked && rLv <= 0) {
+        lockedItems.push({ row: r, cost: State.getAbilityCost(r.def.id, 0) });
+      }
+    }
+    lockedItems.sort(function (a, b) {
+      return a.cost - b.cost;
+    });
+    var lockedVisibility = {};
+    for (i = 0; i < lockedItems.length; i++) {
+      if (i < 2) {
+        lockedVisibility[lockedItems[i].row.def.id] = "normal";
+      } else if (i === 2) {
+        lockedVisibility[lockedItems[i].row.def.id] = "silhouette";
+      } else {
+        lockedVisibility[lockedItems[i].row.def.id] = "hide";
+      }
+    }
+
+    for (i = 0; i < cache.items.length; i++) {
       var row = cache.items[i];
       var ab = row.def;
       var lv = (s.abilities && s.abilities[ab.id]) || 0;
@@ -428,10 +472,18 @@ window.HoriHori.UI = (function () {
       row.card.classList.toggle("is-locked", !unlocked);
       row.card.classList.toggle("is-next", isTutorialTarget);
 
-      if (!unlocked) {
+      if (!unlocked && lv <= 0) {
+        var vis = lockedVisibility[ab.id] || "hide";
+        if (vis === "hide") {
+          row.card.style.display = "none";
+          continue;
+        }
+        row.card.style.display = "";
+        var isSil = vis === "silhouette";
+        row.card.classList.toggle("is-silhouette", isSil);
         row.nameEl.textContent = "？？？";
         row.lvEl.textContent = "LOCK";
-        row.subEl.textContent = getAbilityUnlockText(ab, hira);
+        row.subEl.textContent = isSil ? t.silhouetteLock : getAbilityUnlockText(ab, hira);
         row.subEl.classList.add("locked-text");
         row.btn.disabled = true;
         row.btn.textContent = "🔒";
@@ -440,6 +492,9 @@ window.HoriHori.UI = (function () {
         row.btn.classList.remove("tutorial-highlight");
         continue;
       }
+
+      row.card.style.display = "";
+      row.card.classList.remove("is-silhouette");
 
       row.nameEl.textContent = hira ? ab.nameHira : ab.nameKanji;
       row.lvEl.textContent = "Lv." + lv;
@@ -528,7 +583,29 @@ window.HoriHori.UI = (function () {
       cache.guideEl.style.display = "none";
     }
 
-    for (var i = 0; i < cache.items.length; i++) {
+    var lockedPickaxes = [];
+    var i;
+    for (i = 0; i < cache.items.length; i++) {
+      var pRow = cache.items[i];
+      var pDef = pRow.def;
+      var pOwned = s.pickaxeLevel >= pDef.level;
+      var pCanBuy = !pOwned && s.coins >= pDef.cost;
+      if (!pOwned && !pCanBuy) {
+        lockedPickaxes.push(pDef);
+      }
+    }
+    var pickaxeVis = {};
+    for (i = 0; i < lockedPickaxes.length; i++) {
+      if (i < 2) {
+        pickaxeVis[lockedPickaxes[i].level] = "normal";
+      } else if (i === 2) {
+        pickaxeVis[lockedPickaxes[i].level] = "silhouette";
+      } else {
+        pickaxeVis[lockedPickaxes[i].level] = "hide";
+      }
+    }
+
+    for (i = 0; i < cache.items.length; i++) {
       var row = cache.items[i];
       var px = row.def;
       var isEquipped = s.pickaxeLevel === px.level;
@@ -539,6 +616,28 @@ window.HoriHori.UI = (function () {
 
       // 現在装備中(0) → 未購入(1+lv) → 古い所持済み(100+lv) の順に並べる
       row.card.style.order = isEquipped ? "0" : (!isOwned ? String(1 + px.level) : String(100 + px.level));
+
+      if (!isOwned && !canBuy) {
+        var pVis = pickaxeVis[px.level] || "hide";
+        if (pVis === "hide") {
+          row.card.style.display = "none";
+          continue;
+        }
+        row.card.style.display = "";
+        if (pVis === "silhouette") {
+          row.card.classList.add("is-silhouette");
+          row.card.classList.remove("is-owned", "is-next");
+          row.nameEl.textContent = "？？？";
+          row.subEl.textContent = t.silhouetteLock;
+          row.btn.disabled = true;
+          row.btn.textContent = "🔒";
+          row.btn.classList.remove("owned-btn", "can-buy", "tutorial-highlight");
+          continue;
+        }
+      }
+
+      row.card.style.display = "";
+      row.card.classList.remove("is-silhouette");
 
       var multStr = px.multiplier === 2.5 ? "×2.5" : ("×" + Format.formatNumber(px.multiplier, hira));
       row.nameEl.textContent = hira ? px.nameHira : px.nameKanji;
@@ -642,13 +741,62 @@ window.HoriHori.UI = (function () {
     var boostLv = State.getPrestigeSkillLevel(s, "helper_boost");
     var boostFactor = DATA.HELPER_BOOST_MULTS[Math.min(DATA.HELPER_BOOST_MULTS.length - 1, boostLv)];
 
-    for (var i = 0; i < cache.items.length; i++) {
+    var lockedHelpers = [];
+    var i;
+    for (i = 0; i < cache.items.length; i++) {
+      var hRow = cache.items[i];
+      var hDef = hRow.def;
+      var hCount = (s.helpers && s.helpers[hDef.id]) || 0;
+      var hCost = State.getHelperCost(hDef.id, hCount);
+      var hCanBuy = s.coins >= hCost;
+      if (hCount <= 0 && !hCanBuy) {
+        lockedHelpers.push(hDef);
+      }
+    }
+    var helperVis = {};
+    for (i = 0; i < lockedHelpers.length; i++) {
+      if (i < 2) {
+        helperVis[lockedHelpers[i].id] = "normal";
+      } else if (i === 2) {
+        helperVis[lockedHelpers[i].id] = "silhouette";
+      } else {
+        helperVis[lockedHelpers[i].id] = "hide";
+      }
+    }
+
+    for (i = 0; i < cache.items.length; i++) {
       var row = cache.items[i];
       var hd = row.def;
       var count = (s.helpers && s.helpers[hd.id]) || 0;
       var cost = State.getHelperCost(hd.id, count);
       var canBuy = s.coins >= cost;
       var isTutorialTarget = Boolean(guide && guide.kind === "buy_helper" && hd.id === guide.targetId && canBuy);
+
+      if (count <= 0 && !canBuy) {
+        var hVis = helperVis[hd.id] || "hide";
+        if (hVis === "hide") {
+          row.card.style.display = "none";
+          continue;
+        }
+        row.card.style.display = "";
+        if (hVis === "silhouette") {
+          row.card.classList.add("is-silhouette");
+          row.card.classList.remove("is-owned", "is-next");
+          row.nameEl.textContent = "？？？";
+          row.lvEl.textContent = "LOCK";
+          row.dpsText.nodeValue = t.silhouetteLock;
+          row.milestoneEl.textContent = "";
+          row.synergyEl.style.display = "none";
+          row.btn.disabled = true;
+          row.btn.textContent = "🔒";
+          row.btn.classList.remove("can-buy", "tutorial-highlight");
+          continue;
+        }
+      }
+
+      row.card.style.display = "";
+      row.card.classList.remove("is-silhouette");
+
       var mult = State.getHelperMilestoneMultiplier(count, s);
       var nextRem = State.getHelperNextMilestone(count);
       var helperDps = count > 0 ? State.getHelperDps(hd.id, s, buffs) : hd.baseDps;
@@ -979,129 +1127,66 @@ window.HoriHori.UI = (function () {
     els.clearModal.classList.remove("hidden");
   }
 
-  function makePrestigeSummaryRow() {
-    var row = createEl("div", "prestige-summary-row");
-    var labelEl = document.createElement("span");
-    var valEl = document.createElement("strong");
-    row.appendChild(labelEl);
-    row.appendChild(valEl);
-    return { row: row, labelEl: labelEl, valEl: valEl };
-  }
-
   function ensurePrestigeDom() {
     if (domCache.prestige) {
       return domCache.prestige;
     }
-    var frag = document.createDocumentFragment();
+    var svgNs = "http://www.w3.org/2000/svg";
+    var lines = [];
+    var nodeFrag = document.createDocumentFragment();
+    var nodes = [];
 
-    var resetView = createEl("div");
-    resetView.style.cssText = "display:flex;flex-direction:column;gap:8px;";
-    var subEl = createEl("div", "prestige-sub");
-    var summaryReset = createEl("div", "prestige-summary-box");
-    var gainRow = makePrestigeSummaryRow();
-    var resetStarsRow = makePrestigeSummaryRow();
-    var resetBonusRow = makePrestigeSummaryRow();
-    summaryReset.appendChild(gainRow.row);
-    summaryReset.appendChild(resetStarsRow.row);
-    summaryReset.appendChild(resetBonusRow.row);
-
-    var resetBox = createEl("div", "prestige-box-reset");
-    var resetTitleEl = document.createElement("strong");
-    var resetItemsNode = document.createTextNode("");
-    resetBox.appendChild(resetTitleEl);
-    resetBox.appendChild(resetItemsNode);
-
-    var keepBox = createEl("div", "prestige-box-keep");
-    var keepTitleEl = document.createElement("strong");
-    var keepItemsNode = document.createTextNode("");
-    keepBox.appendChild(keepTitleEl);
-    keepBox.appendChild(keepItemsNode);
-
-    var needMsgEl = createEl("div", "prestige-need-msg");
-    var doBtn = createEl("button", "mc-start-btn prestige-do-btn");
-    doBtn.type = "button";
-    doBtn.id = "btn-do-prestige";
-
-    resetView.appendChild(subEl);
-    resetView.appendChild(summaryReset);
-    resetView.appendChild(resetBox);
-    resetView.appendChild(keepBox);
-    resetView.appendChild(needMsgEl);
-    resetView.appendChild(doBtn);
-
-    var shopView = createEl("div");
-    shopView.style.cssText = "display:flex;flex-direction:column;gap:8px;";
-    var summaryShop = createEl("div", "prestige-summary-box");
-    var shopStarsRow = makePrestigeSummaryRow();
-    var shopBonusRow = makePrestigeSummaryRow();
-    summaryShop.appendChild(shopStarsRow.row);
-    summaryShop.appendChild(shopBonusRow.row);
-    shopView.appendChild(summaryShop);
-
-    var skillItems = [];
+    if (els.prestigeTreeSvg) {
+      els.prestigeTreeSvg.innerHTML = "";
+    }
     for (var i = 0; i < DATA.PRESTIGE_SKILLS.length; i++) {
       var sk = DATA.PRESTIGE_SKILLS[i];
-      var card = createEl("div", "upgrade-card");
-      var info = createEl("div", "upgrade-info");
-      var titleRow = createEl("div", "upgrade-title-row");
-      var nameEl = createEl("span", "upgrade-name");
-      var lvEl = createEl("span", "upgrade-lv-badge");
-      titleRow.appendChild(nameEl);
-      titleRow.appendChild(lvEl);
+      if (els.prestigeTreeSvg && Array.isArray(sk.requires)) {
+        for (var r = 0; r < sk.requires.length; r++) {
+          var parentDef = State.getPrestigeSkillDef(sk.requires[r]);
+          if (parentDef && typeof document.createElementNS === "function") {
+            var lineEl = document.createElementNS(svgNs, "line");
+            lineEl.setAttribute("x1", String(parentDef.x));
+            lineEl.setAttribute("y1", String(parentDef.y));
+            lineEl.setAttribute("x2", String(sk.x));
+            lineEl.setAttribute("y2", String(sk.y));
+            lineEl.setAttribute("class", "ptree-line");
+            els.prestigeTreeSvg.appendChild(lineEl);
+            lines.push({ el: lineEl, parentId: parentDef.id, childId: sk.id });
+          }
+        }
+      }
 
-      var sSubEl = createEl("div", "upgrade-sub");
-      info.appendChild(titleRow);
-      info.appendChild(sSubEl);
+      var nodeBtn = createEl("button", "ptree-node");
+      nodeBtn.type = "button";
+      nodeBtn.setAttribute("data-pskill-node", sk.id);
+      nodeBtn.style.left = sk.x + "px";
+      nodeBtn.style.top = sk.y + "px";
 
-      var skBtn = createEl("button", "mc-buy-btn");
-      skBtn.type = "button";
-      skBtn.setAttribute("data-pskill-id", sk.id);
-
-      card.appendChild(info);
-      card.appendChild(skBtn);
-      shopView.appendChild(card);
-
-      skillItems.push({ def: sk, card: card, nameEl: nameEl, lvEl: lvEl, subEl: sSubEl, btn: skBtn });
+      var iconEl = createEl("span", "ptree-node-icon");
+      iconEl.textContent = sk.icon || "🌟";
+      var lvEl = createEl("span", "ptree-node-lv");
+      nodeBtn.appendChild(iconEl);
+      nodeBtn.appendChild(lvEl);
+      nodeFrag.appendChild(nodeBtn);
+      nodes.push({ def: sk, btn: nodeBtn, iconEl: iconEl, lvEl: lvEl });
     }
 
-    frag.appendChild(resetView);
-    frag.appendChild(shopView);
-    els.prestigeModalBody.innerHTML = "";
-    els.prestigeModalBody.appendChild(frag);
+    if (els.prestigeTreeNodes) {
+      els.prestigeTreeNodes.innerHTML = "";
+      els.prestigeTreeNodes.appendChild(nodeFrag);
+    }
 
-    domCache.prestige = {
-      resetView: resetView,
-      subEl: subEl,
-      gainRow: gainRow,
-      resetStarsRow: resetStarsRow,
-      resetBonusRow: resetBonusRow,
-      resetTitleEl: resetTitleEl,
-      resetItemsNode: resetItemsNode,
-      keepTitleEl: keepTitleEl,
-      keepItemsNode: keepItemsNode,
-      needMsgEl: needMsgEl,
-      doBtn: doBtn,
-      shopView: shopView,
-      shopStarsRow: shopStarsRow,
-      shopBonusRow: shopBonusRow,
-      skillItems: skillItems
-    };
+    domCache.prestige = { lines: lines, nodes: nodes };
     return domCache.prestige;
   }
 
-  function renderPrestigeModal(s, t) {
-    els.prestigeModalTitle.textContent = t.prestigeTitle;
-    els.btnClosePrestige.textContent = t.closeBtn;
-    els.ptabReset.textContent = t.prestigeTabReset;
-    els.ptabShop.textContent = t.prestigeTabShop;
-
-    for (var tb = 0; tb < els.prestigeTabBtns.length; tb++) {
-      var btn = els.prestigeTabBtns[tb];
-      btn.classList.toggle("active", btn.getAttribute("data-ptab") === prestigeTab);
+  function renderPrestigeScreen(s, t) {
+    if (!els.prestigeScreen) {
+      return;
     }
-
     if (!prestigeOpen) {
-      els.prestigeModal.classList.add("hidden");
+      els.prestigeScreen.classList.add("hidden");
       return;
     }
 
@@ -1111,66 +1196,98 @@ window.HoriHori.UI = (function () {
     var curStars = (s.prestige && s.prestige.netherStars) || 0;
     var mult = State.getPrestigeMultiplier(s);
 
-    if (prestigeTab === "reset") {
-      cache.resetView.style.display = "flex";
-      cache.shopView.style.display = "none";
+    els.prestigeScreenTitle.textContent = t.prestigeTitle;
+    els.btnClosePrestige.textContent = t.prestigeBackBtn;
+    els.pstatStarsLabel.textContent = t.prestigeCurStars;
+    els.pstatStarsVal.textContent = "🌟 " + Format.formatNumber(curStars, hira);
+    els.pstatPendingLabel.textContent = t.prestigeGainLabel;
+    els.pstatPendingVal.textContent = "+" + Format.formatNumber(gained, hira);
+    els.pstatBonusLabel.textContent = t.prestigeTotalBonus;
+    els.pstatBonusVal.textContent = "×" + Format.formatNumber(mult, hira);
+    els.prestigeKeepNote.textContent = "✓ " + t.prestigeKeepTitle + ": " + t.prestigeKeepItems;
+    els.prestigeResetNote.textContent = "↺ " + t.prestigeResetTitle + ": " + t.prestigeResetItems;
 
-      cache.subEl.textContent = t.prestigeSub;
-      cache.gainRow.labelEl.textContent = t.prestigeGainLabel;
-      cache.gainRow.valEl.textContent = "🌟 +" + Format.formatNumber(gained, hira);
-      cache.resetStarsRow.labelEl.textContent = t.prestigeCurStars;
-      cache.resetStarsRow.valEl.textContent = "🌟 " + Format.formatNumber(curStars, hira);
-      cache.resetBonusRow.labelEl.textContent = t.prestigeTotalBonus;
-      cache.resetBonusRow.valEl.textContent = "×" + Format.formatNumber(mult, hira);
+    var showStepGuide = !s.prestigeTutorialDone || gained > 0;
+    els.prestigeStepGuide.textContent = t.prestigeStepGuide;
+    els.prestigeStepGuide.classList.toggle("hidden", !showStepGuide);
 
-      cache.resetTitleEl.textContent = t.prestigeResetTitle;
-      cache.resetItemsNode.nodeValue = t.prestigeResetItems;
-      cache.keepTitleEl.textContent = t.prestigeKeepTitle;
-      cache.keepItemsNode.nodeValue = t.prestigeKeepItems;
+    els.btnDoPrestige.textContent = t.prestigeClaimBtn + " (+" + Format.formatNumber(gained, hira) + ")";
+    els.btnDoPrestige.classList.toggle("hidden", gained <= 0);
+    els.btnDoPrestige.disabled = gained <= 0;
+    els.btnDepartWorld.textContent = t.prestigeDepartBtn;
 
-      cache.needMsgEl.textContent = t.prestigeNeedMore;
-      cache.needMsgEl.style.display = gained <= 0 ? "" : "none";
-      cache.doBtn.disabled = gained <= 0;
-      cache.doBtn.textContent = t.prestigeDoBtn;
-    } else {
-      cache.resetView.style.display = "none";
-      cache.shopView.style.display = "flex";
+    for (var lIdx = 0; lIdx < cache.lines.length; lIdx++) {
+      var ln = cache.lines[lIdx];
+      var parentOwned = State.getPrestigeSkillLevel(s, ln.parentId) > 0;
+      var childOwned = State.getPrestigeSkillLevel(s, ln.childId) > 0;
+      var childUnlocked = State.isPrestigeSkillUnlocked(s, ln.childId);
+      ln.el.classList.toggle("owned", parentOwned && childOwned);
+      ln.el.classList.toggle("unlocked", !(parentOwned && childOwned) && childUnlocked);
+    }
 
-      cache.shopStarsRow.labelEl.textContent = t.prestigeCurStars;
-      cache.shopStarsRow.valEl.textContent = "🌟 " + Format.formatNumber(curStars, hira);
-      cache.shopBonusRow.labelEl.textContent = t.prestigeTotalBonus;
-      cache.shopBonusRow.valEl.textContent = "×" + Format.formatNumber(mult, hira);
+    for (var nIdx = 0; nIdx < cache.nodes.length; nIdx++) {
+      var node = cache.nodes[nIdx];
+      var sk = node.def;
+      var lv = State.getPrestigeSkillLevel(s, sk.id);
+      var unlocked = State.isPrestigeSkillUnlocked(s, sk.id);
+      var isMax = sk.maxLevel !== null && sk.maxLevel !== undefined && lv >= sk.maxLevel;
+      var cost = State.getPrestigeSkillCost(sk.id, lv);
+      var canBuy = unlocked && !isMax && curStars >= cost;
 
-      for (var i = 0; i < cache.skillItems.length; i++) {
-        var row = cache.skillItems[i];
-        var sk = row.def;
-        var lv = State.getPrestigeSkillLevel(s, sk.id);
-        var isMax = lv >= sk.maxLevel;
-        var isLocked = Boolean(sk.requiresClear && !s.gameCleared);
-        var cost = State.getPrestigeSkillCost(sk.id, lv);
-        var canBuy = !isLocked && !isMax && curStars >= cost;
+      node.btn.classList.toggle("is-hidden-locked", !unlocked && lv <= 0);
+      node.btn.classList.toggle("is-unlocked", unlocked && lv === 0);
+      node.btn.classList.toggle("can-buy", canBuy);
+      node.btn.classList.toggle("is-owned", lv > 0 && !isMax);
+      node.btn.classList.toggle("is-max", isMax);
+      node.btn.classList.toggle("is-selected", sk.id === selectedPrestigeSkillId);
 
-        row.card.classList.toggle("is-owned", lv > 0);
-        row.nameEl.textContent = hira ? sk.nameHira : sk.nameKanji;
-        row.lvEl.textContent = "Lv." + lv + "/" + sk.maxLevel;
-        row.subEl.textContent = isLocked ? t.voidStoneLock : (hira ? sk.descHira : sk.descKanji);
-        row.subEl.classList.toggle("locked-text", isLocked);
+      node.iconEl.textContent = unlocked || lv > 0 ? (sk.icon || "🌟") : "🔒";
+      node.lvEl.textContent = isMax ? "MAX" : (lv > 0 ? ("Lv" + lv) : (unlocked ? Format.formatNumber(cost, hira) : ""));
+    }
 
-        if (isMax) {
-          row.btn.disabled = true;
-          row.btn.textContent = t.maxLabel;
-          row.btn.classList.add("owned-btn");
-          row.btn.classList.remove("can-buy");
-        } else {
-          row.btn.disabled = !canBuy;
-          row.btn.textContent = "🌟 " + Format.formatNumber(cost, hira);
-          row.btn.classList.remove("owned-btn");
-          row.btn.classList.toggle("can-buy", canBuy);
-        }
+    var selDef = State.getPrestigeSkillDef(selectedPrestigeSkillId) || DATA.PRESTIGE_SKILLS[0];
+    if (selDef) {
+      var selLv = State.getPrestigeSkillLevel(s, selDef.id);
+      var selUnlocked = State.isPrestigeSkillUnlocked(s, selDef.id);
+      var selIsMax = selDef.maxLevel !== null && selDef.maxLevel !== undefined && selLv >= selDef.maxLevel;
+      var selCost = State.getPrestigeSkillCost(selDef.id, selLv);
+      var selCanBuy = selUnlocked && !selIsMax && curStars >= selCost;
+
+      els.pdetailIcon.textContent = selUnlocked || selLv > 0 ? (selDef.icon || "🌟") : "🔒";
+      els.pdetailName.textContent = hira ? selDef.nameHira : selDef.nameKanji;
+      els.pdetailLv.textContent = selDef.maxLevel ? ("Lv." + selLv + "/" + selDef.maxLevel) : ("Lv." + selLv);
+      if (!selUnlocked) {
+        els.pdetailDesc.textContent = (selDef.requiresClear && !s.gameCleared) ? t.voidStoneLock : t.prestigeReqLocked;
+      } else {
+        els.pdetailDesc.textContent = hira ? selDef.descHira : selDef.descKanji;
+      }
+
+      els.btnBuyPskill.setAttribute("data-pskill-id", selDef.id);
+      if (selIsMax) {
+        els.btnBuyPskill.disabled = true;
+        els.btnBuyPskill.textContent = t.maxLabel;
+        els.btnBuyPskill.classList.add("owned-btn");
+        els.btnBuyPskill.classList.remove("can-buy");
+      } else if (!selUnlocked) {
+        els.btnBuyPskill.disabled = true;
+        els.btnBuyPskill.textContent = "🔒";
+        els.btnBuyPskill.classList.remove("owned-btn", "can-buy");
+      } else {
+        els.btnBuyPskill.disabled = !selCanBuy;
+        els.btnBuyPskill.textContent = "🌟 " + Format.formatNumber(selCost, hira);
+        els.btnBuyPskill.classList.remove("owned-btn");
+        els.btnBuyPskill.classList.toggle("can-buy", selCanBuy);
       }
     }
 
-    els.prestigeModal.classList.remove("hidden");
+    els.prestigeScreen.classList.remove("hidden");
+    if (!prestigeTreeCentered && els.prestigeTreeViewport) {
+      prestigeTreeCentered = true;
+      var vpW = els.prestigeTreeViewport.clientWidth || 375;
+      var vpH = els.prestigeTreeViewport.clientHeight || 360;
+      els.prestigeTreeViewport.scrollLeft = Math.max(0, 380 - vpW / 2);
+      els.prestigeTreeViewport.scrollTop = Math.max(0, 380 - vpH / 2);
+    }
   }
 
   function renderMuryotaisuModal(t) {
@@ -1352,6 +1469,10 @@ window.HoriHori.UI = (function () {
         showTutorialToast(toastMsg, 3200);
       } else if (ev.type === "prestige_unlocked") {
         showTutorialToast(t.prestigeUnlockedToast, 4000);
+      } else if (ev.type === "sealed_bedrock_reached") {
+        showTutorialToast(t.sealedBedrockReachedToast, 4200);
+      } else if (ev.type === "sealed_bedrock_hit") {
+        showTutorialToast(t.sealedBedrockHitToast, 3200);
       } else if (ev.type === "game_cleared") {
         clearStats = ev.payload;
         clearModalOpen = true;
@@ -1541,10 +1662,17 @@ window.HoriHori.UI = (function () {
     els.iconSound.src = Sprites.getSpriteDataUrl(s.settings.sound ? "sound_on" : "sound_off", 2);
     els.iconGear.src = Sprites.getSpriteDataUrl("gear", 2);
 
-    // ヘッダー転生ボタン＆王冠バッジ
+    // ヘッダー転生ボタン＆王冠バッジ＆転生チュートリアル導線
+    var isSealed = State.isSealedBedrock ? State.isSealedBedrock(s) : false;
+    var showPrestigeTutorial = Boolean(s.introSeen && !s.prestigeTutorialDone && (isSealed || (State.isPrestigeUnlocked(s) && State.calcPendingNetherStars(s) >= 1)));
     els.crownBadge.classList.toggle("hidden", !s.muryotaisuReached);
     els.btnOpenPrestige.classList.toggle("hidden", !State.isPrestigeUnlocked(s));
+    els.btnOpenPrestige.classList.toggle("prestige-tutorial-pulse", showPrestigeTutorial);
     els.btnOpenPrestige.textContent = "🌟";
+    if (els.prestigeGuideBubble) {
+      els.prestigeGuideBubble.textContent = t.prestigeHeaderGuide;
+      els.prestigeGuideBubble.classList.toggle("hidden", !showPrestigeTutorial || prestigeOpen);
+    }
 
     // ステータスバー
     els.labelCoins.textContent = t.coins;
@@ -1580,7 +1708,12 @@ window.HoriHori.UI = (function () {
     var blockDef = State.getBlockForDepth(s.depth);
     var maxHp = State.getBlockMaxHp(s.depth, s);
 
-    if (tnt && tnt.active) {
+    if (isSealed) {
+      els.blockName.textContent = t.sealedBedrockName;
+      els.hpBarFill.style.width = "100%";
+      els.hpBarFill.classList.add("low");
+      els.hpBarText.textContent = "∞ / ∞";
+    } else if (tnt && tnt.active) {
       var leftHits = Math.max(1, DATA.TNT_HITS_NEEDED - tnt.hits);
       els.blockName.textContent = t.tntName.replace("{n}", leftHits);
       els.hpBarFill.style.width = ((leftHits / DATA.TNT_HITS_NEEDED) * 100).toFixed(1) + "%";
@@ -1620,7 +1753,7 @@ window.HoriHori.UI = (function () {
     renderOfflineModal(s, t);
     renderWorldMapModal(s, t, biomeDef);
     renderClearModal(s, t);
-    renderPrestigeModal(s, t);
+    renderPrestigeScreen(s, t);
     renderMuryotaisuModal(t);
     renderTreasureModal(s, t);
 
@@ -1809,6 +1942,7 @@ window.HoriHori.UI = (function () {
       }
       e.preventDefault();
       prestigeOpen = true;
+      prestigeTreeCentered = false;
       updateUI();
     });
 
@@ -1817,50 +1951,111 @@ window.HoriHori.UI = (function () {
         return;
       }
       e.preventDefault();
+      stopBuyHold();
       prestigeOpen = false;
       updateUI();
     });
 
-    els.prestigeModal.addEventListener("click", function (e) {
-      if (e.target === els.prestigeModal) {
-        prestigeOpen = false;
-        updateUI();
-      }
-    });
-
-    for (var pt = 0; pt < els.prestigeTabBtns.length; pt++) {
-      els.prestigeTabBtns[pt].addEventListener("pointerdown", function (e) {
-        if (e.pointerType === "mouse" && e.button !== 0) {
-          return;
-        }
-        e.preventDefault();
-        prestigeTab = this.getAttribute("data-ptab");
-        updateUI();
-      });
-    }
-
-    els.prestigeModalBody.addEventListener("pointerdown", function (e) {
-      if (e.pointerType === "mouse" && e.button !== 0) {
-        return;
-      }
-      var doBtn = e.target.closest("#btn-do-prestige");
-      if (doBtn) {
-        if (doBtn.disabled) {
+    if (els.btnDoPrestige) {
+      els.btnDoPrestige.addEventListener("pointerdown", function (e) {
+        if ((e.pointerType === "mouse" && e.button !== 0) || els.btnDoPrestige.disabled) {
           return;
         }
         e.preventDefault();
         if (Engine.doPrestige()) {
-          prestigeTab = "shop";
           updateUI();
         }
-        return;
-      }
-      var skBtn = e.target.closest("[data-pskill-id]");
-      if (skBtn && !skBtn.disabled) {
+      });
+    }
+
+    if (els.btnDepartWorld) {
+      els.btnDepartWorld.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
         e.preventDefault();
-        Engine.buyPrestigeSkill(skBtn.getAttribute("data-pskill-id"));
-      }
-    });
+        stopBuyHold();
+        var s = State.get();
+        if (State.calcPendingNetherStars(s) > 0) {
+          Engine.doPrestige();
+        } else if (!s.prestigeTutorialDone && s.prestige && s.prestige.count > 0) {
+          s.prestigeTutorialDone = true;
+          State.save();
+        }
+        prestigeOpen = false;
+        Sound.playFanfare();
+        if (els.portalTransition) {
+          els.portalTransition.classList.remove("hidden");
+          void els.portalTransition.offsetWidth;
+          if (portalTransTimer) {
+            clearTimeout(portalTransTimer);
+          }
+          portalTransTimer = setTimeout(function () {
+            portalTransTimer = null;
+            if (els.portalTransition) {
+              els.portalTransition.classList.add("hidden");
+            }
+          }, 720);
+        }
+        updateUI();
+      });
+    }
+
+    if (els.prestigeTreeNodes) {
+      els.prestigeTreeNodes.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        var nodeBtn = e.target.closest("[data-pskill-node]");
+        if (!nodeBtn) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        selectedPrestigeSkillId = nodeBtn.getAttribute("data-pskill-node");
+        updateUI();
+      });
+    }
+
+    if (els.prestigeDetailBar) {
+      bindBuyPanel(
+        els.prestigeDetailBar,
+        "#btn-buy-pskill",
+        function () { return selectedPrestigeSkillId; },
+        function (id) { return Engine.buyPrestigeSkill(id); },
+        true
+      );
+    }
+
+    if (els.prestigeTreeViewport) {
+      var dragState = { active: false, startX: 0, startY: 0, scrollL: 0, scrollT: 0 };
+      els.prestigeTreeViewport.addEventListener("pointerdown", function (e) {
+        if (e.target.closest("[data-pskill-node]")) {
+          return;
+        }
+        dragState.active = true;
+        dragState.startX = e.clientX;
+        dragState.startY = e.clientY;
+        dragState.scrollL = els.prestigeTreeViewport.scrollLeft;
+        dragState.scrollT = els.prestigeTreeViewport.scrollTop;
+        els.prestigeTreeViewport.classList.add("is-dragging");
+      });
+      window.addEventListener("pointermove", function (e) {
+        if (!dragState.active) {
+          return;
+        }
+        els.prestigeTreeViewport.scrollLeft = dragState.scrollL - (e.clientX - dragState.startX);
+        els.prestigeTreeViewport.scrollTop = dragState.scrollT - (e.clientY - dragState.startY);
+      });
+      var endTreeDrag = function () {
+        if (dragState.active) {
+          dragState.active = false;
+          els.prestigeTreeViewport.classList.remove("is-dragging");
+        }
+      };
+      window.addEventListener("pointerup", endTreeDrag);
+      window.addEventListener("pointercancel", endTreeDrag);
+    }
 
     els.btnToggleSound.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse" && e.button !== 0) {

@@ -58,6 +58,8 @@
       </div>
     </header>
 
+    <div id="prestige-guide-bubble" class="prestige-guide-bubble hidden"></div>
+
     <div id="debug-panel" class="debug-panel hidden" aria-label="デバッグパネル">
       <div class="debug-header">
         <span class="debug-title">🛠 DEBUG</span>
@@ -220,19 +222,56 @@
       </div>
     </div>
 
-    <div id="prestige-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-      <div class="modal-card prestige-card">
-        <div class="modal-header">
-          <span id="prestige-modal-title" class="modal-title">🌟 あたらしい ワールドへ</span>
-          <button type="button" id="btn-close-prestige" class="mc-close-btn">とじる</button>
+    <div id="prestige-screen" class="prestige-screen hidden" role="dialog" aria-modal="true">
+      <div class="prestige-top-bar">
+        <span id="prestige-screen-title" class="prestige-screen-title">🌟 あたらしい ワールドへ</span>
+        <button type="button" id="btn-close-prestige" class="mc-close-btn">もどる</button>
+      </div>
+      <div id="prestige-summary-panel" class="prestige-top-summary">
+        <div class="prestige-top-stats">
+          <div class="prestige-stat-chip">
+            <span id="pstat-stars-label">所持スター</span>
+            <strong id="pstat-stars-val">🌟 0</strong>
+          </div>
+          <div class="prestige-stat-chip">
+            <span id="pstat-pending-label">いま転生で＋</span>
+            <strong id="pstat-pending-val">+0</strong>
+          </div>
+          <div class="prestige-stat-chip">
+            <span id="pstat-bonus-label">スター倍率</span>
+            <strong id="pstat-bonus-val">×1</strong>
+          </div>
         </div>
-        <div class="prestige-tabs">
-          <button type="button" class="prestige-tab-btn active" data-ptab="reset" id="ptab-reset">てんせい</button>
-          <button type="button" class="prestige-tab-btn" data-ptab="shop" id="ptab-shop">スターショップ</button>
+        <div id="prestige-step-guide" class="prestige-step-guide hidden"></div>
+        <div class="prestige-safe-row">
+          <span id="prestige-keep-note" class="prestige-keep-note"></span>
+          <span id="prestige-reset-note" class="prestige-reset-note"></span>
         </div>
-        <div id="prestige-modal-body" class="modal-body prestige-body"></div>
+        <button type="button" id="btn-do-prestige" class="mc-start-btn prestige-claim-btn">🌟 スターを うけとって つよくなる！</button>
+      </div>
+      <div id="prestige-tree-viewport" class="prestige-tree-viewport">
+        <div id="prestige-tree-canvas" class="prestige-tree-canvas">
+          <svg id="prestige-tree-svg" class="prestige-tree-svg" viewBox="0 0 760 760"></svg>
+          <div id="prestige-tree-nodes" class="prestige-tree-nodes"></div>
+        </div>
+      </div>
+      <div id="prestige-detail-bar" class="prestige-detail-bar">
+        <div class="prestige-detail-info">
+          <div class="prestige-detail-head">
+            <span id="pdetail-icon" class="pdetail-icon">🌟</span>
+            <span id="pdetail-name" class="pdetail-name">スターのかがやき</span>
+            <span id="pdetail-lv" class="pdetail-lv">Lv.0</span>
+          </div>
+          <div id="pdetail-desc" class="pdetail-desc"></div>
+        </div>
+        <button type="button" id="btn-buy-pskill" class="mc-buy-btn pdetail-buy-btn">🌟 1</button>
+      </div>
+      <div class="prestige-footer">
+        <button type="button" id="btn-depart-world" class="mc-start-btn prestige-depart-btn">🚀 このせかいへ しゅっぱつ！</button>
       </div>
     </div>
+
+    <div id="portal-transition" class="portal-transition hidden"></div>
 
     <div id="muryotaisu-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
       <div class="modal-card muryotaisu-card">

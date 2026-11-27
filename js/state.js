@@ -57,6 +57,7 @@ window.HoriHori.State = (function () {
       gameCleared: false,
       muryotaisuReached: false,
       prestigeUnlockedNotified: false,
+      prestigeTutorialDone: false,
       discoveredBiomes: ["plains"],
       hasUnreadTreasure: false,
       helpers: createDefaultHelpers(),
@@ -237,8 +238,12 @@ window.HoriHori.State = (function () {
       var sDef = DATA.PRESTIGE_SKILLS[sk];
       var sVal = merged.prestige.skills[sDef.id];
       var sLv = (typeof sVal === "number" && isFinite(sVal) && sVal >= 0) ? Math.floor(sVal) : 0;
-      merged.prestige.skills[sDef.id] = Math.min(sDef.maxLevel, sLv);
+      if (sDef.maxLevel !== null && sDef.maxLevel !== undefined) {
+        sLv = Math.min(sDef.maxLevel, sLv);
+      }
+      merged.prestige.skills[sDef.id] = sLv;
     }
+    merged.prestigeTutorialDone = Boolean(merged.prestigeTutorialDone || merged.prestige.count >= 1);
 
     // treasures のサニタイズ
     var validTreasures = [];
@@ -549,7 +554,8 @@ window.HoriHori.State = (function () {
     var dmgDef = getAbilityDef("critDamage");
     var overflow = Math.max(0, critLv - 100) * ((critDef && critDef.overflowMultPerLevel) || 0.2);
     var extra = dmgLv * ((dmgDef && dmgDef.multPerLevel) || 0.5);
-    return Number((3 + overflow + extra).toFixed(2));
+    var pCritBreak = getPrestigeSkillLevel(s, "crit_limit_break") * 1.5;
+    return Number((3 + overflow + extra + pCritBreak).toFixed(2));
   }
 
   function getSellMultiplier(state) {
@@ -625,7 +631,8 @@ window.HoriHori.State = (function () {
     var s = state || get();
     var lv = (s.abilities && s.abilities.treasureRate) || 0;
     var def = getAbilityDef("treasureRate");
-    return Number((DATA.TREASURE_DROP_CHANCE + lv * ((def && def.ratePerLevel) || 0.003)).toFixed(4));
+    var pHunter = getPrestigeSkillLevel(s, "treasure_hunter") * 0.015;
+    return Number((DATA.TREASURE_DROP_CHANCE + lv * ((def && def.ratePerLevel) || 0.003) + pHunter).toFixed(4));
   }
 
   function getHelperCheerMultiplier(state) {
@@ -724,8 +731,18 @@ window.HoriHori.State = (function () {
   }
 
   function getHelperSynergyBonus(helperId, state) {
-    var info = getHelperSynergyInfo(helperId, state);
-    return (info && info.active) ? info.bonusRate : 0;
+    var s = state || get();
+    var info = getHelperSynergyInfo(helperId, s);
+    if (!info || !info.active) {
+      return 0;
+    }
+    var ampLv = getPrestigeSkillLevel(s, "synergy_amp");
+    return info.bonusRate * (1 + ampLv * 0.5);
+  }
+
+  function isSealedBedrock(state) {
+    var s = state || get();
+    return Boolean((!s.prestige || s.prestige.count === 0) && s.depth >= (DATA.SEALED_BEDROCK_DEPTH || 300));
   }
 
   function getPrestigeSkillLevel(state, skillId) {
@@ -736,9 +753,31 @@ window.HoriHori.State = (function () {
     return s.prestige.skills[skillId] || 0;
   }
 
+  function isPrestigeSkillUnlocked(state, skillId) {
+    var s = state || get();
+    var def = getPrestigeSkillDef(skillId);
+    if (!def) {
+      return false;
+    }
+    if (def.requiresClear && !s.gameCleared) {
+      return false;
+    }
+    if (Array.isArray(def.requires) && def.requires.length > 0) {
+      for (var i = 0; i < def.requires.length; i++) {
+        if (getPrestigeSkillLevel(s, def.requires[i]) < 1) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function getPrestigeSkillCost(skillId, level) {
     var def = getPrestigeSkillDef(skillId);
-    if (!def || level >= def.maxLevel) {
+    if (!def) {
+      return Infinity;
+    }
+    if (def.maxLevel !== null && def.maxLevel !== undefined && level >= def.maxLevel) {
       return Infinity;
     }
     if (Array.isArray(def.costs)) {
@@ -756,22 +795,51 @@ window.HoriHori.State = (function () {
   function calcPendingNetherStars(state) {
     var s = state || get();
     var runCoins = typeof s.runEarned === "number" ? s.runEarned : s.totalEarned;
-    if (runCoins < DATA.PRESTIGE_MIN_COINS) {
+    var base = runCoins >= DATA.PRESTIGE_MIN_COINS
+      ? Math.floor(Math.pow(runCoins / DATA.PRESTIGE_MIN_COINS, 0.25))
+      : 0;
+    if (base <= 0 && (!s.prestige || s.prestige.count === 0) && s.depth >= (DATA.SEALED_BEDROCK_DEPTH || 300)) {
+      base = 1;
+    }
+    if (base <= 0) {
       return 0;
     }
-    return Math.floor(Math.pow(runCoins / DATA.PRESTIGE_MIN_COINS, 0.25));
+    var harvestLv = getPrestigeSkillLevel(s, "star_harvest");
+    var eternalLv = getPrestigeSkillLevel(s, "eternal_core");
+    var mult = (1 + harvestLv * 0.2) * Math.pow(2, eternalLv);
+    return Math.max(1, Math.floor(base * mult));
   }
 
   function getPrestigeMultiplier(state) {
     var s = state || get();
     var totalStars = (s.prestige && s.prestige.totalStars) || 0;
     var starGlowLv = getPrestigeSkillLevel(s, "star_glow");
+    var starChainLv = getPrestigeSkillLevel(s, "star_chain");
+    var rebirthAuraLv = getPrestigeSkillLevel(s, "rebirth_aura");
     var voidStoneLv = getPrestigeSkillLevel(s, "void_stone");
+    var infGateLv = getPrestigeSkillLevel(s, "infinity_gate");
+    var eternalCoreLv = getPrestigeSkillLevel(s, "eternal_core");
 
-    var starBase = 1 + totalStars * 0.25;
+    var starBase = 1 + totalStars * 0.25 * (1 + starChainLv * 0.25);
     var glowMult = Math.pow(1.6, starGlowLv);
+    var rebirthMult = 1 + ((s.prestige && s.prestige.count) || 0) * 0.25 * rebirthAuraLv;
     var voidMult = Math.pow(DATA.VOID_STONE_MULT, voidStoneLv);
-    return starBase * glowMult * voidMult;
+    var infGateMult = Math.pow(10, infGateLv);
+    var eternalMult = Math.pow(25, eternalCoreLv);
+    return starBase * glowMult * rebirthMult * voidMult * infGateMult * eternalMult;
+  }
+
+  function getPrestigeCoinMultiplier(state) {
+    var s = state || get();
+    var hunterLv = getPrestigeSkillLevel(s, "treasure_hunter");
+    var forgeLv = getPrestigeSkillLevel(s, "cosmic_forge");
+    var infGateLv = getPrestigeSkillLevel(s, "infinity_gate");
+    return (1 + hunterLv * 0.25) * Math.pow(3, forgeLv) * Math.pow(10, infGateLv);
+  }
+
+  function getPotionChargeMultiplier(state) {
+    var s = state || get();
+    return 1 + getPrestigeSkillLevel(s, "potion_charge") * 0.25;
   }
 
   function getFeverStats(state) {
@@ -781,13 +849,14 @@ window.HoriHori.State = (function () {
     var durDef = getAbilityDef("feverDuration");
     var powDef = getAbilityDef("feverPower");
     var pLv = getPrestigeSkillLevel(s, "fever_ext");
+    var blessLv = getPrestigeSkillLevel(s, "golden_blessing");
     var durMult = 1 + pLv * 0.4;
     var powMult = 1 + pLv * 0.5;
     var durPerLv = (durDef && durDef.ratePerLevel) || 0.5;
     var goldPerLv = (powDef && powDef.goldPerLevel) || 0.25;
     var enchPerLv = (powDef && powDef.enchPerLevel) || 2.5;
     return {
-      goldMult: Number(((DATA.GOLDEN_APPLE_MULT + powLv * goldPerLv) * powMult).toFixed(2)),
+      goldMult: Number((((DATA.GOLDEN_APPLE_MULT + powLv * goldPerLv) * powMult) + blessLv * 1.0).toFixed(2)),
       goldSec: Number(((DATA.GOLDEN_APPLE_SEC + durLv * durPerLv) * durMult).toFixed(2)),
       enchMult: Number(((DATA.ENCHANTED_APPLE_CLICK_MULT + powLv * enchPerLv) * powMult).toFixed(2)),
       enchSec: Number(((DATA.ENCHANTED_APPLE_SEC + durLv * durPerLv) * durMult).toFixed(2))
@@ -818,7 +887,7 @@ window.HoriHori.State = (function () {
     var s = state || get();
     var base = getBreakReward(depth);
     var goldMult = getActiveGoldMultiplier(s, buffs);
-    return Math.max(1, Math.round(base * getSellMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * goldMult));
+    return Math.max(1, Math.round(base * getSellMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeCoinMultiplier(s) * goldMult));
   }
 
   function getHelperCost(helperId, count) {
@@ -853,6 +922,12 @@ window.HoriHori.State = (function () {
     return null;
   }
 
+  function getHelperPrestigeDpsMultiplier(s) {
+    var overLv = getPrestigeSkillLevel(s, "helper_overclock");
+    var crownLv = getPrestigeSkillLevel(s, "legion_crown");
+    return Math.pow(2, overLv) * Math.pow(4, crownLv);
+  }
+
   function getHelperDps(helperId, state, buffs) {
     var s = state || get();
     var def = getHelperDef(helperId);
@@ -866,7 +941,7 @@ window.HoriHori.State = (function () {
     var goldMult = getActiveGoldMultiplier(s, buffs);
     var overchargeMult = getOverchargeMultiplier(buffs);
     var synergyMult = 1 + getHelperSynergyBonus(helperId, s);
-    return count * def.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
+    return count * def.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult * getHelperCheerMultiplier(s) * getHelperPrestigeDpsMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
   }
 
   function getBaseDps(state) {
@@ -894,14 +969,17 @@ window.HoriHori.State = (function () {
     }
     var goldMult = getActiveGoldMultiplier(s, buffs);
     var overchargeMult = getOverchargeMultiplier(buffs);
-    return base * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
+    return base * getHelperCheerMultiplier(s) * getHelperPrestigeDpsMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
   }
 
   function getClickPower(state, buffs, comboCount) {
     var s = state || get();
     var pickaxe = DATA.PICKAXES[s.pickaxeLevel] || DATA.PICKAXES[0];
     var armLv = (s.abilities && s.abilities.power) || 0;
-    var pickaxeMultiplier = pickaxe.multiplier || 1;
+    var pickMasterLv = getPrestigeSkillLevel(s, "pickaxe_master");
+    var tapOverLv = getPrestigeSkillLevel(s, "tap_overdrive");
+    var forgeLv = getPrestigeSkillLevel(s, "cosmic_forge");
+    var pickaxeMultiplier = (pickaxe.multiplier || 1) * Math.pow(1.5, pickMasterLv);
     var enchantMult = 1;
     var enchantSynergy = 0;
 
@@ -921,6 +999,7 @@ window.HoriHori.State = (function () {
     var treasureMult = getTreasureMultiplier(s);
     var tabletMult = getTabletMultiplier(s);
     var prestigeMult = getPrestigeMultiplier(s);
+    var tapSkillMult = Math.pow(2, tapOverLv) * Math.pow(3, forgeLv);
     var comboMult = getComboMultiplier(s, comboCount || 0);
     var fever = getFeverStats(s);
     var goldMult = getActiveGoldMultiplier(s, buffs);
@@ -928,7 +1007,7 @@ window.HoriHori.State = (function () {
 
     var dpsWithBuffs = getDps(s, buffs);
     var totalSynergy = getSynergyRate(s) + enchantSynergy;
-    var baseClick = (1 + armLv) * pickaxeMultiplier * enchantMult * treasureMult * tabletMult * prestigeMult * goldMult * comboMult;
+    var baseClick = (1 + armLv) * pickaxeMultiplier * enchantMult * treasureMult * tabletMult * prestigeMult * tapSkillMult * goldMult * comboMult;
     return Math.max(1, Math.floor((baseClick + (dpsWithBuffs * totalSynergy)) * enchMult));
   }
 
@@ -1023,16 +1102,21 @@ window.HoriHori.State = (function () {
   function createResetRunState(prev) {
     var startDashLv = getPrestigeSkillLevel(prev, "start_dash");
     var initialPickaxe = Math.min(DATA.PICKAXES.length - 1, startDashLv);
+    var starterVillagers = getPrestigeSkillLevel(prev, "starter_villagers") * 5;
     var next = createDefaultState();
     next.introSeen = true;
     next.tutorialStep = 3;
     next.missionIndex = 4; // チュートリアル4種スキップ済み
     next.pickaxeLevel = initialPickaxe;
+    if (starterVillagers > 0) {
+      next.helpers.villager = starterVillagers;
+    }
     next.totalEarned = prev.totalEarned;
     next.runEarned = 0;
     next.gameCleared = prev.gameCleared;
     next.muryotaisuReached = prev.muryotaisuReached;
     next.prestigeUnlockedNotified = true;
+    next.prestigeTutorialDone = true;
     next.treasures = Array.isArray(prev.treasures) ? prev.treasures.slice() : [];
     next.discoveredBiomes = Array.isArray(prev.discoveredBiomes) ? prev.discoveredBiomes.slice() : ["plains"];
     next.hasUnreadTreasure = prev.hasUnreadTreasure;
@@ -1070,12 +1154,16 @@ window.HoriHori.State = (function () {
     getTabletTierMultiplier: getTabletTierMultiplier,
     getTabletMultiplier: getTabletMultiplier,
     getSilverfishReturnMultiplier: getSilverfishReturnMultiplier,
+    isSealedBedrock: isSealedBedrock,
     getPrestigeSkillDef: getPrestigeSkillDef,
     getPrestigeSkillLevel: getPrestigeSkillLevel,
+    isPrestigeSkillUnlocked: isPrestigeSkillUnlocked,
     getPrestigeSkillCost: getPrestigeSkillCost,
     isPrestigeUnlocked: isPrestigeUnlocked,
     calcPendingNetherStars: calcPendingNetherStars,
     getPrestigeMultiplier: getPrestigeMultiplier,
+    getPrestigeCoinMultiplier: getPrestigeCoinMultiplier,
+    getPotionChargeMultiplier: getPotionChargeMultiplier,
     getFeverStats: getFeverStats,
     getOfflineRate: getOfflineRate,
     getCritChance: getCritChance,

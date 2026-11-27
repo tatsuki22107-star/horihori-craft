@@ -233,6 +233,13 @@ window.HoriHori.Engine = (function () {
     State.syncUnlockedAbilities(s);
     s.currentBlockHp = State.getBlockMaxHp(s.depth, s);
 
+    if (State.isSealedBedrock(s)) {
+      tntState.active = false;
+      tntState.hits = 0;
+      tntState.autoAccum = 0;
+      pushEvent("sealed_bedrock_reached", null);
+    }
+
     checkBiomeDiscovery(s);
     rollTreasureDrop(s, {
       viaTnt: false,
@@ -284,6 +291,9 @@ window.HoriHori.Engine = (function () {
     var lastUiEvent = null;
 
     for (var i = 0; i < pierceCount; i++) {
+      if (State.isSealedBedrock(s)) {
+        break;
+      }
       var blockDef = State.getBlockForDepth(s.depth);
       var res = awardBlockBreak(s, blockDef, false, false);
       totalTntCoins += res.reward;
@@ -461,9 +471,19 @@ window.HoriHori.Engine = (function () {
       }
     }
 
+    if (State.isSealedBedrock(s)) {
+      Sound.playHit("stone");
+      if (Render.triggerSealedHit) {
+        Render.triggerSealedHit(canvasX, canvasY);
+      }
+      pushEvent("sealed_bedrock_hit", null);
+      notifyUI("sealed_bedrock_hit");
+      return;
+    }
+
     if (tntState.active) {
       tntState.hits += 1;
-      potionGauge = Math.min(100, potionGauge + 0.45);
+      potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
       Render.triggerTntHit();
       Sound.playFuse();
       if (tntState.hits >= DATA.TNT_HITS_NEEDED) {
@@ -486,7 +506,7 @@ window.HoriHori.Engine = (function () {
     var actualDamage = Math.min(s.currentBlockHp, rawDamage);
 
     s.currentBlockHp -= actualDamage;
-    potionGauge = Math.min(100, potionGauge + 0.45);
+    potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
 
     var dmgStr = Format.formatNumber(rawDamage, s.settings.hiraganaMode);
     Render.triggerHit(canvasX, canvasY, dmgStr, blockDef.particleColors, isCrit);
@@ -509,13 +529,16 @@ window.HoriHori.Engine = (function () {
 
   function processAutoMining(dt) {
     var s = State.get();
+    if (State.isSealedBedrock(s)) {
+      return false;
+    }
     var dps = State.getDps(s, activeBuffs);
     if (dps <= 0) {
       return false;
     }
 
     if (s.introSeen) {
-      potionGauge = Math.min(100, potionGauge + dt * 1.25);
+      potionGauge = Math.min(100, potionGauge + dt * 1.25 * State.getPotionChargeMultiplier(s));
     }
 
     if (tntState.active) {
@@ -723,6 +746,7 @@ window.HoriHori.Engine = (function () {
     s.prestige.count += 1;
     s.prestige.netherStars += gained;
     s.prestige.totalStars += gained;
+    s.prestigeTutorialDone = true;
 
     State.createResetRunState(s);
     activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
@@ -749,12 +773,12 @@ window.HoriHori.Engine = (function () {
     if (!def) {
       return false;
     }
-    if (def.requiresClear && !s.gameCleared) {
+    if (!State.isPrestigeSkillUnlocked(s, skillId)) {
       return false;
     }
 
     var lv = State.getPrestigeSkillLevel(s, skillId);
-    if (lv >= def.maxLevel) {
+    if (def.maxLevel !== null && def.maxLevel !== undefined && lv >= def.maxLevel) {
       return false;
     }
 
@@ -766,9 +790,15 @@ window.HoriHori.Engine = (function () {
     s.prestige.netherStars -= cost;
     s.prestige.skills[skillId] = lv + 1;
 
-    // スタートダッシュ購入時は現在のツルハシが下位なら即引き上げ
+    // スタートダッシュ・初期村人購入時は現在ランも即引き上げ
     if (skillId === "start_dash" && s.pickaxeLevel < lv + 1) {
       s.pickaxeLevel = Math.min(DATA.PICKAXES.length - 1, lv + 1);
+    }
+    if (skillId === "starter_villagers") {
+      var minVil = (lv + 1) * 5;
+      if ((s.helpers.villager || 0) < minVil) {
+        s.helpers.villager = minVil;
+      }
     }
 
     checkMissionsAndClear(s);

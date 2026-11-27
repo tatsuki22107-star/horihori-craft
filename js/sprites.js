@@ -671,6 +671,46 @@ window.HoriHori.Sprites = (function () {
       palette: { M: "#ff5ea8", H: "#ffe866", S: "#5ce6ff" },
       grid: PICKAXE_GRID
     },
+    pickaxe_8: {
+      palette: { M: "#7c5cff", H: "#e6f4ff", S: "#2d1f66" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_9: {
+      palette: { M: "#2563eb", H: "#67e8f9", S: "#1e1b4b" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_10: {
+      palette: { M: "#3b175e", H: "#c084fc", S: "#11071f" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_11: {
+      palette: { M: "#18181b", H: "#ff9e2c", S: "#4c1d95" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_12: {
+      palette: { M: "#0ea5e9", H: "#fde047", S: "#94a3b8" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_13: {
+      palette: { M: "#db2777", H: "#22d3ee", S: "#311042" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_14: {
+      palette: { M: "#f59e0b", H: "#ffffff", S: "#7c2d12" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_15: {
+      palette: { M: "#14b8a6", H: "#f0abfc", S: "#1e293b" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_16: {
+      palette: { M: "#dc2626", H: "#fef08a", S: "#1f1215" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_17: {
+      palette: { M: "#ff47d1", H: "#ffffff", S: "#42f5e6" },
+      grid: PICKAXE_GRID
+    },
 
     // UIアイコン
     coin: {
@@ -1070,6 +1110,216 @@ window.HoriHori.Sprites = (function () {
         ".oddddddddddddo.",
         ".oooooooooooooo.",
         "................"
+      ]
+    },
+    helper_nethergate: {
+      palette: { o: "#0e0814", b: "#261836", p: "#a84dff", h: "#e8b8ff", g: "#6b21a8" },
+      grid: [
+        "................",
+        "..oooooooooooo..",
+        ".obbbbbbbbbbbbo.",
+        ".obbgppppppgbbo.",
+        ".obbphhhhhhpbbo.",
+        ".obbpggggggpbbo.",
+        ".obbphppppphbbo.",
+        ".obbpghhhhgpbbo.",
+        ".obbphppppphbbo.",
+        ".obbpggggggpbbo.",
+        ".obbphhhhhhpbbo.",
+        ".obbgppppppgbbo.",
+        ".obbbbbbbbbbbbo.",
+        ".oooooooooooooo.",
+        "................",
+        "................"
+      ]
+    },
+    helper_warden: {
+      palette: { o: "#091217", d: "#14262e", c: "#38d6e8", h: "#b8f7ff", b: "#213d47" },
+      grid: [
+        "................",
+        ".oo..........oo.",
+        "occo..oooo..occo",
+        "occoobbbbbboocco",
+        ".ooobddddddbooo.",
+        "...obdchhcddbo..",
+        "...obddddddbo...",
+        "..oobbbbbbbboo..",
+        ".obbdccccccdbbo.",
+        ".obbdchhhhcdbbo.",
+        ".obbdccccccdbbo.",
+        ".obboddddddobbo.",
+        "..oo.obbbbo.oo..",
+        ".....ob..bo.....",
+        ".....oo..oo.....",
+        "................"
+      ]
+    },
+    helper_endership: {
+      palette: { o: "#170b24", p: "#8f52cc", l: "#c794ff", s: "#ded99e", y: "#ff52d9" },
+      grid: [
+        "................",
+        "......oooo......",
+        ".....ollllo.....",
+        "....olpppppo....",
+        "....oooooooo....",
+        "..ooppppppppoo..",
+        ".osssssssssssso.",
+        ".osssyyyyyyssso.",
+        "..ossppppppsso..",
+        "...osssssssso...",
+        "....oooooooo....",
+        "......oooo......",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_sunmine: {
+      palette: { o: "#3b1400", r: "#ff5c1c", y: "#ffd230", h: "#fff9ad", g: "#f59e0b" },
+      grid: [
+        ".......yy.......",
+        "..y...yggy...y..",
+        "...y.oggggo.y...",
+        "....oghhhhgo....",
+        "..yoghhwwhhgoy..",
+        "..oghhwwwwhhgo..",
+        ".yoghwwwwwwhgoy.",
+        "..oghhwwwwhhgo..",
+        "..yoghhwwhhgoy..",
+        "....oghhhhgo....",
+        "...y.oggggo.y...",
+        "..y...yggy...y..",
+        ".......yy.......",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_galaxydrill: {
+      palette: { o: "#131736", s: "#52d1ff", l: "#ffffff", p: "#d45bff", d: "#2c3570" },
+      grid: [
+        "................",
+        ".....oooooo.....",
+        "....oppppppo....",
+        "...osssssssso...",
+        "...ollllllllo...",
+        "....oddddddo....",
+        "....osssssso....",
+        ".....ollllo.....",
+        ".....oddddo.....",
+        "......osso......",
+        "......ollo......",
+        ".......oo.......",
+        ".......ll.......",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_blackholevac: {
+      palette: { o: "#08080c", p: "#9333ea", c: "#42f5e6", w: "#ffffff", d: "#1f1230" },
+      grid: [
+        "................",
+        ".....cccccc.....",
+        "...ccppppppcc...",
+        "..cpoooooooopc..",
+        ".cpooddddddoopc.",
+        ".cooddddddddooc.",
+        ".codddoooooodoc.",
+        ".coddooooooodoc.",
+        ".cooddddddddooc.",
+        ".cpooddddddoopc.",
+        "..cpoooooooopc..",
+        "...ccppppppcc...",
+        ".....cccccc.....",
+        ".......ww.......",
+        "................",
+        "................"
+      ]
+    },
+    helper_spacetime: {
+      palette: { o: "#111a2e", c: "#38bdf8", h: "#e0f2fe", y: "#fde047", p: "#c084fc" },
+      grid: [
+        "................",
+        "...oooooooooo...",
+        "..occcccccccco..",
+        ".ochhhhyyhhhhco.",
+        ".ochpppppppphco.",
+        ".ocpphhhhhhppco.",
+        ".ocphhyyyyhhpco.",
+        ".ocphhyyyyhhpco.",
+        ".ocpphhhhhhppco.",
+        ".ochpppppppphco.",
+        ".ochhhhyyhhhhco.",
+        "..occcccccccco..",
+        "...oooooooooo...",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_creatorhand: {
+      palette: { o: "#291807", y: "#ffd230", h: "#ffffff", g: "#f59e0b", c: "#42f5e6" },
+      grid: [
+        "................",
+        "...oo.oo.oo.oo..",
+        "..oyyoyyoyyoyyo.",
+        "..ohhyhhyhhyhho.",
+        "..oyyyyyyyyyyyo.",
+        ".oooyyyyyyyyyyo.",
+        "ohhoyyyyyyyyyyo.",
+        ".ooyyyhccchyyyo.",
+        "..oyyyhchchyyyo.",
+        "..oyyyhccchyyyo.",
+        "...ogggggggggo..",
+        "....ogggggggo...",
+        ".....ooooooo....",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_infinitegen: {
+      palette: { o: "#160d2b", c: "#42f5e6", p: "#ff52d9", y: "#ffe047", w: "#ffffff" },
+      grid: [
+        "................",
+        ".oooooooooooooo.",
+        ".occcccppppccco.",
+        ".ocwwcpooopcwwco",
+        ".ocwcopwwwpocwco",
+        ".occcpwyyywpcwco",
+        ".oppppwywywppppo",
+        ".oppppwyyywppppo",
+        ".occccpwwwpccwco",
+        ".ocwwcopppocwwco",
+        ".occcccppppccco.",
+        ".oooooooooooooo.",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    sealed_bedrock: {
+      palette: { o: "#09070d", d: "#1a1524", s: "#2b2438", p: "#9333ea", h: "#e879f9" },
+      grid: [
+        "oooooooooooooooo",
+        "odssddssssddssdo",
+        "odphpsddddsphpso",
+        "osphpddppddphpso",
+        "osddsdphhpdsddso",
+        "odddpphhhhppdddo",
+        "osddphppppphddso",
+        "osdpphsssshppdso",
+        "osdpphsssshppdso",
+        "osddphppppphddso",
+        "odddpphhhhppdddo",
+        "osddsdphhpdsddso",
+        "osphpddppddphpso",
+        "odphpsddddsphpso",
+        "odssddssssddssdo",
+        "oooooooooooooooo"
       ]
     },
 

@@ -257,6 +257,13 @@ window.HoriHori.Render = (function () {
     spawnFloatingText(x, y - 16, "ポコッ！", "#9beeff", true);
   }
 
+  function triggerSealedHit(x, y) {
+    shakeTimer = 0.10;
+    squashTimer = 0.05;
+    swingTimer = 0.14;
+    spawnParticles(x, y, ["#9333ea", "#e879f9", "#2b2438", "#ffffff"], 10, 0.9);
+  }
+
   function triggerHit(x, y, damageText, colors, isCrit) {
     shakeTimer = isCrit ? 0.16 : 0.11;
     squashTimer = isCrit ? 0.14 : 0.10;
@@ -606,17 +613,17 @@ window.HoriHori.Render = (function () {
   }
 
   function getHelperLayer(id) {
-    if (id === "minecart" || id === "crystal") {
+    if (id === "minecart" || id === "crystal" || id === "nethergate" || id === "spacetime") {
       return "rail";
     }
-    if (id === "wither" || id === "dragon") {
+    if (id === "wither" || id === "dragon" || id === "endership" || id === "sunmine" || id === "blackholevac" || id === "creatorhand") {
       return "air";
     }
     return "ground";
   }
 
   function getHelperSize(id) {
-    if (id === "golem" || id === "wither" || id === "dragon" || id === "command") {
+    if (id === "golem" || id === "wither" || id === "dragon" || id === "command" || id === "warden" || id === "endership" || id === "sunmine" || id === "creatorhand" || id === "infinitegen") {
       return 32;
     }
     return 24;
@@ -1002,15 +1009,23 @@ window.HoriHori.Render = (function () {
     var bw = (layout.size + squashPx * 2) | 0;
     var bh = (layout.size - squashPx) | 0;
 
-    var spriteId = (tntState && tntState.active) ? "tnt" : blockDef.spriteId;
+    var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
+    var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : blockDef.spriteId);
     var blockCanvas = Sprites.getSpriteCanvas(spriteId);
     if (blockCanvas) {
       ctx.drawImage(blockCanvas, bx, by, bw, bh);
     }
 
-    ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : "#14100d";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+    if (isSealed) {
+      var auraAlpha = (0.45 + 0.35 * Math.sin(animClock * 5)).toFixed(2);
+      ctx.strokeStyle = "rgba(192, 132, 252, " + auraAlpha + ")";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
+    } else {
+      ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : "#14100d";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+    }
 
     if (flashTimer > 0) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
@@ -1020,7 +1035,7 @@ window.HoriHori.Render = (function () {
       ctx.fillRect(bx, by, bw, bh);
     }
 
-    if (!(tntState && tntState.active) && crackStage >= 1 && crackStage <= 4) {
+    if (!isSealed && !(tntState && tntState.active) && crackStage >= 1 && crackStage <= 4) {
       var crackCanvas = Sprites.getSpriteCanvas("crack_" + crackStage);
       if (crackCanvas) {
         ctx.drawImage(crackCanvas, bx, by, bw, bh);
@@ -1165,6 +1180,7 @@ window.HoriHori.Render = (function () {
     getSilverfishPositions: getSilverfishPositions,
     triggerSilverfishHit: triggerSilverfishHit,
     triggerSilverfishPop: triggerSilverfishPop,
+    triggerSealedHit: triggerSealedHit,
     getPerfStats: getPerfStats,
     render: render
   };
