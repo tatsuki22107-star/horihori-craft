@@ -220,6 +220,7 @@ window.HoriHori.UI = (function () {
     els.tabBtnPickaxe = document.getElementById("tab-btn-pickaxe");
     els.tabBtnHelpers = document.getElementById("tab-btn-helpers");
     els.tabBtnZukan = document.getElementById("tab-btn-zukan");
+    els.btnToggleAutobuy = document.getElementById("btn-toggle-autobuy");
 
     els.tabContent = document.getElementById("tab-content");
     els.panelAbilities = document.getElementById("panel-abilities");
@@ -1885,11 +1886,18 @@ window.HoriHori.UI = (function () {
       els.hpBarFill.classList.add("low");
       els.hpBarText.textContent = "∞ / ∞";
     } else if (tnt && tnt.active) {
-      var leftHits = Math.max(1, DATA.TNT_HITS_NEEDED - tnt.hits);
-      els.blockName.textContent = t.tntName.replace("{n}", leftHits);
-      els.hpBarFill.style.width = ((leftHits / DATA.TNT_HITS_NEEDED) * 100).toFixed(1) + "%";
-      els.hpBarFill.classList.add("low");
-      els.hpBarText.textContent = "TNT " + tnt.hits + " / " + DATA.TNT_HITS_NEEDED;
+      if (tnt.fusing) {
+        var fSec = Math.max(0, tnt.fuseTimer || 0);
+        els.blockName.textContent = t.tntFuseName.replace("{sec}", fSec.toFixed(2));
+        els.hpBarFill.style.width = Math.max(0, Math.min(100, (fSec / 0.35) * 100)).toFixed(1) + "%";
+        els.hpBarFill.classList.add("low");
+        els.hpBarText.textContent = "BOOM! " + fSec.toFixed(2) + "s";
+      } else {
+        els.blockName.textContent = t.tntIdleName;
+        els.hpBarFill.style.width = "100%";
+        els.hpBarFill.classList.add("low");
+        els.hpBarText.textContent = "TNT READY";
+      }
     } else {
       var rawRatio = (!Number.isFinite(s.currentBlockHp) || !Number.isFinite(maxHp) || maxHp <= 0) ? 0 : (s.currentBlockHp / maxHp);
       var clampedRatio = Math.max(0, Math.min(1, rawRatio));
@@ -1948,6 +1956,13 @@ window.HoriHori.UI = (function () {
     els.tabBtnPickaxe.textContent = t.tabPickaxe;
     els.tabBtnHelpers.textContent = t.tabHelpers;
     els.tabBtnZukan.textContent = t.tabZukan;
+    if (els.btnToggleAutobuy) {
+      var hasAuto = State.hasAnyAutoBuyer ? State.hasAnyAutoBuyer(s) : false;
+      var autoOn = !(s.settings && s.settings.autoBuyEnabled === false);
+      els.btnToggleAutobuy.classList.toggle("hidden", !hasAuto);
+      els.btnToggleAutobuy.classList.toggle("is-on", autoOn);
+      els.btnToggleAutobuy.textContent = autoOn ? t.autoBuyOn : t.autoBuyOff;
+    }
     updateTabBadges(s, guide);
 
     // 表示中のタブのみ既存DOMを差分更新（DOM再生成しない）
@@ -2191,6 +2206,9 @@ window.HoriHori.UI = (function () {
       e.preventDefault();
       e.stopPropagation();
       Engine.setDebugAutoTap(false);
+      if (Engine.setPaused) {
+        Engine.setPaused(true);
+      }
       prestigeOpen = true;
       prestigeTreeCentered = false;
       updateUI();
@@ -2203,6 +2221,9 @@ window.HoriHori.UI = (function () {
       e.preventDefault();
       stopBuyHold();
       prestigeOpen = false;
+      if (Engine.setPaused) {
+        Engine.setPaused(false);
+      }
       updateUI();
     });
 
@@ -2225,15 +2246,10 @@ window.HoriHori.UI = (function () {
         }
         e.preventDefault();
         stopBuyHold();
-        var s = State.get();
-        if (State.calcPendingNetherStars(s) > 0) {
-          Engine.doPrestige();
-        } else if (!s.prestigeTutorialDone && s.prestige && s.prestige.count > 0) {
-          s.prestigeTutorialDone = true;
-          State.save();
+        if (Engine.departFromPrestige) {
+          Engine.departFromPrestige();
         }
         prestigeOpen = false;
-        Sound.playFanfare();
         if (els.portalTransition) {
           els.portalTransition.classList.remove("hidden");
           void els.portalTransition.offsetWidth;
@@ -2376,6 +2392,18 @@ window.HoriHori.UI = (function () {
           return;
         }
         switchTab(this.getAttribute("data-tab"));
+      });
+    }
+
+    if (els.btnToggleAutobuy) {
+      els.btnToggleAutobuy.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        if (Engine.toggleAutoBuy) {
+          Engine.toggleAutoBuy();
+        }
       });
     }
 

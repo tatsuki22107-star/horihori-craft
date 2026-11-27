@@ -39,6 +39,7 @@ window.HoriHori.Render = (function () {
   var shootingStarX = 0;
   var shootingStarY = 0;
   var mimicOpenTimer = 0;
+  var tntDropTimer = 0;
   var scrollOffset = 0;
   var animClock = 0;
 
@@ -326,6 +327,11 @@ window.HoriHori.Render = (function () {
     spawnParticles(cx, cy, ["#ffffff", "#ffcf33", "#ff5522"], 10, 1.1);
   }
 
+  function triggerTntDrop() {
+    tntDropTimer = 0.28;
+    shakeTimer = 0.14;
+  }
+
   function triggerExplosion(bonusText, boomLabel) {
     shakeTimer = 0.42;
     squashTimer = 0.20;
@@ -499,6 +505,9 @@ window.HoriHori.Render = (function () {
     }
     if (mimicOpenTimer > 0) {
       mimicOpenTimer = Math.max(0, mimicOpenTimer - dt);
+    }
+    if (tntDropTimer > 0) {
+      tntDropTimer = Math.max(0, tntDropTimer - dt);
     }
     if (shootingStarTimer > 0) {
       shootingStarTimer = Math.max(0, shootingStarTimer - dt);
@@ -1129,8 +1138,10 @@ window.HoriHori.Render = (function () {
     }
 
     var layout = getBlockLayout();
-    var scrollPx = (scrollOffset * layout.size) | 0;
-    var worldDepth = state.depth - scrollOffset;
+    var scrollPx = Number.isFinite(scrollOffset) ? ((scrollOffset * layout.size) | 0) : 0;
+    var worldDepth = state.depth - (Number.isFinite(scrollOffset) ? scrollOffset : 0);
+    var blocksUntilTnt = extras && typeof extras.blocksUntilTnt === "number" ? extras.blocksUntilTnt : 99;
+    var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
 
     var shakeX = 0;
     var shakeY = 0;
@@ -1158,27 +1169,42 @@ window.HoriHori.Render = (function () {
       // 1. 足元の地層スタック（次の2段分のブロック）
       for (var k = 2; k >= 1; k--) {
         var nextDepth = state.depth + k;
+        var isUpcomingTnt = !(tntState && tntState.active) && !isSealed && blocksUntilTnt === k;
         var subBlock = State.getBlockForDepth(nextDepth);
-        var subCanvas = subBlock ? Sprites.getSpriteCanvas(subBlock.spriteId) : null;
+        var subSprite = isUpcomingTnt ? "tnt" : (subBlock ? subBlock.spriteId : null);
+        var subCanvas = subSprite ? Sprites.getSpriteCanvas(subSprite) : null;
         var subY = (layout.y + k * layout.size + scrollPx) | 0;
         if (subCanvas && subY < height) {
           ctx.drawImage(subCanvas, layout.x, subY, layout.size, layout.size);
-          ctx.fillStyle = k === 1 ? "rgba(0, 0, 0, 0.34)" : "rgba(0, 0, 0, 0.58)";
+          ctx.fillStyle = isUpcomingTnt
+            ? (k === 1 ? "rgba(255, 80, 40, 0.14)" : "rgba(0, 0, 0, 0.34)")
+            : (k === 1 ? "rgba(0, 0, 0, 0.34)" : "rgba(0, 0, 0, 0.58)");
           ctx.fillRect(layout.x, subY, layout.size, layout.size);
-          ctx.strokeStyle = "#14100d";
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = isUpcomingTnt ? "#ffcf33" : "#14100d";
+          ctx.lineWidth = isUpcomingTnt ? 3 : 2;
           ctx.strokeRect(layout.x - 1, subY - 1, layout.size + 2, layout.size + 2);
         }
       }
 
       // 2. いま掘っているブロック本体
       var squashPx = squashTimer > 0 ? Math.round((squashTimer / 0.16) * 6) : 0;
-      var bx = (layout.x + shakeX - squashPx) | 0;
-      var by = (layout.y + scrollPx + shakeY + squashPx) | 0;
-      var bw = (layout.size + squashPx * 2) | 0;
-      var bh = (layout.size - squashPx) | 0;
+      var tntSwellPx = 0;
+      var tntDropY = 0;
+      if (tntState && tntState.active) {
+        if (tntDropTimer > 0) {
+          var dropP = tntDropTimer / 0.28;
+          tntDropY = (-dropP * dropP * 90) | 0;
+        }
+        if (tntState.fusing) {
+          var fuseProgress = Math.max(0, Math.min(1, 1 - (tntState.fuseTimer || 0) / 0.35));
+          tntSwellPx = Math.round(Math.sin(fuseProgress * Math.PI) * 7 + fuseProgress * 4);
+        }
+      }
+      var bx = (layout.x + shakeX - squashPx - tntSwellPx) | 0;
+      var by = (layout.y + scrollPx + shakeY + squashPx + tntDropY - tntSwellPx) | 0;
+      var bw = (layout.size + squashPx * 2 + tntSwellPx * 2) | 0;
+      var bh = (layout.size - squashPx + tntSwellPx * 2) | 0;
 
-      var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
       var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : (isMimic ? "mimic_chest" : blockDef.spriteId));
       var blockCanvas = Sprites.getSpriteCanvas(spriteId);
       if (blockCanvas) {
@@ -1199,9 +1225,16 @@ window.HoriHori.Render = (function () {
       if (flashTimer > 0) {
         ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
         ctx.fillRect(bx, by, bw, bh);
-      } else if (tntState && tntState.active && tntState.hits > 0 && Math.floor(animClock * 12) % 2 === 0) {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.fillRect(bx, by, bw, bh);
+      } else if (tntState && tntState.active && (tntState.fusing || tntState.hits > 0)) {
+        if (Math.floor(animClock * 20) % 2 === 0) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+          ctx.fillRect(bx, by, bw, bh);
+        }
+        // 導火線火花ドット
+        var sparkX = (bx + bw * 0.5 + Math.sin(animClock * 42) * 8) | 0;
+        var sparkY = (by - 6 - Math.abs(Math.cos(animClock * 36)) * 6) | 0;
+        ctx.fillStyle = Math.floor(animClock * 24) % 2 === 0 ? "#ffe047" : "#ff591c";
+        ctx.fillRect(sparkX - 2, sparkY - 2, 5, 5);
       }
 
       if (!isSealed && !(tntState && tntState.active) && crackStage >= 1 && crackStage <= 4) {
@@ -1452,6 +1485,7 @@ window.HoriHori.Render = (function () {
     triggerHit: triggerHit,
     triggerBreak: triggerBreak,
     triggerTntHit: triggerTntHit,
+    triggerTntDrop: triggerTntDrop,
     triggerExplosion: triggerExplosion,
     triggerOverflowExplosion: triggerOverflowExplosion,
     triggerBigBangCrack: triggerBigBangCrack,

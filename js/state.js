@@ -87,7 +87,8 @@ window.HoriHori.State = (function () {
       },
       settings: {
         sound: true,
-        hiraganaMode: true
+        hiraganaMode: true,
+        autoBuyEnabled: true
       }
     };
   }
@@ -847,6 +848,15 @@ window.HoriHori.State = (function () {
     return s.prestige.skills[skillId] || 0;
   }
 
+  function hasAnyAutoBuyer(state) {
+    var s = state || get();
+    return (
+      getPrestigeSkillLevel(s, "auto_pickaxe") >= 1 ||
+      getPrestigeSkillLevel(s, "auto_ability") >= 1 ||
+      getPrestigeSkillLevel(s, "auto_helper") >= 1
+    );
+  }
+
   function isPrestigeSkillUnlocked(state, skillId) {
     var s = state || get();
     var def = getPrestigeSkillDef(skillId);
@@ -1344,6 +1354,7 @@ window.HoriHori.State = (function () {
     isSealedBedrock: isSealedBedrock,
     getPrestigeSkillDef: getPrestigeSkillDef,
     getPrestigeSkillLevel: getPrestigeSkillLevel,
+    hasAnyAutoBuyer: hasAnyAutoBuyer,
     isPrestigeSkillUnlocked: isPrestigeSkillUnlocked,
     getPrestigeSkillCost: getPrestigeSkillCost,
     isPrestigeUnlocked: isPrestigeUnlocked,

@@ -33,9 +33,11 @@ window.HoriHori.Engine = (function () {
     exploded: false
   };
   var blocksUntilTnt = 25;
-  var tntState = { active: false, hits: 0, autoAccum: 0 };
+  var tntState = { active: false, hits: 0, autoAccum: 0, fusing: false, fuseTimer: 0, idleTimer: 0, fromPotion: false };
   var eventQueue = [];
   var debugState = { autoTap: false, speedMult: 1, autoTapAccum: 0 };
+  var gamePaused = false;
+  var autoBuyTimer = 0;
   var comboCount = 0;
   var comboTimer = 0;
   var debugHourOverride = null;
@@ -58,12 +60,35 @@ window.HoriHori.Engine = (function () {
     modalReady: false
   };
 
+  function createTntInactive() {
+    return { active: false, hits: 0, autoAccum: 0, fusing: false, fuseTimer: 0, idleTimer: 0, fromPotion: false };
+  }
+
+  function createTntActive(fromPotion) {
+    return { active: true, hits: 0, autoAccum: 0, fusing: false, fuseTimer: 0, idleTimer: 0, fromPotion: Boolean(fromPotion) };
+  }
+
+  function startTntFuse() {
+    if (!tntState.active || tntState.fusing) {
+      return false;
+    }
+    tntState.fusing = true;
+    tntState.fuseTimer = 0.35;
+    tntState.hits = 1;
+    if (Render.triggerTntHit) {
+      Render.triggerTntHit();
+    }
+    Sound.playFuse();
+    return true;
+  }
+
   function resetRuntimeState(s) {
     activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
     floatingApple = null;
     potionGauge = 0;
     overflowCooldown = 0;
     overflowState.active = false;
+    autoBuyTimer = 0;
     nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     comboCount = 0;
     comboTimer = 0;
@@ -76,7 +101,7 @@ window.HoriHori.Engine = (function () {
     lucky777TriggeredThisRun = Boolean(s && s.depth >= 777);
     isMimicBlock = false;
     rainbowCreeper = null;
-    tntState = { active: false, hits: 0, autoAccum: 0 };
+    tntState = createTntInactive();
     bigBangSequence = {
       active: false,
       elapsed: 0,
@@ -568,7 +593,9 @@ window.HoriHori.Engine = (function () {
 
     var baseFinal = State.getFinalBreakReward(s.depth, s, activeBuffs);
     var isLucky = Math.random() < State.getLuckyChance(s);
-    var breakReward = isLucky ? Math.round(baseFinal * State.getLuckyMultiplier(s)) : baseFinal;
+    var breakReward = !Number.isFinite(baseFinal)
+      ? baseFinal
+      : (isLucky ? Math.round(baseFinal * State.getLuckyMultiplier(s)) : baseFinal);
 
     addCoins(s, breakReward);
     var prevDepth = s.depth;
@@ -578,9 +605,7 @@ window.HoriHori.Engine = (function () {
     s.currentBlockHp = State.getBlockMaxHp(s.depth, s);
 
     if (State.isSealedBedrock(s)) {
-      tntState.active = false;
-      tntState.hits = 0;
-      tntState.autoAccum = 0;
+      tntState = createTntInactive();
       isMimicBlock = false;
       pushEvent("sealed_bedrock_reached", null);
     }
@@ -595,10 +620,13 @@ window.HoriHori.Engine = (function () {
     }
 
     if (wasMimic) {
-      var mimicCoins = baseFinal === Infinity ? Infinity : Math.max(1, Math.round(baseFinal * 20));
+      var mimicCoins = !Number.isFinite(baseFinal) ? Infinity : Math.max(1, Math.round(baseFinal * 20));
       addCoins(s, mimicCoins, { bypassSilverfish: true });
       if (!State.isSealedBedrock(s) && !tntState.active && Math.random() < 0.5) {
-        tntState = { active: true, hits: 0, autoAccum: 0 };
+        tntState = createTntActive(true);
+        if (Render.triggerTntDrop) {
+          Render.triggerTntDrop();
+        }
       } else {
         spawnFloatingApple("golden");
       }
@@ -652,10 +680,8 @@ window.HoriHori.Engine = (function () {
 
     if (allowTntCountdown !== false && !tntState.active) {
       blocksUntilTnt -= 1;
-      if (blocksUntilTnt <= 0) {
-        tntState.active = true;
-        tntState.hits = 0;
-        tntState.autoAccum = 0;
+      if (blocksUntilTnt <= 0 && !State.isSealedBedrock(s)) {
+        tntState = createTntActive(false);
       }
     }
 
@@ -703,9 +729,7 @@ window.HoriHori.Engine = (function () {
       }
     }
 
-    tntState.active = false;
-    tntState.hits = 0;
-    tntState.autoAccum = 0;
+    tntState = createTntInactive();
     var tntRange = State.getTntBlocksRange(s);
     blocksUntilTnt = randInt(tntRange.min, tntRange.max);
 
@@ -790,7 +814,7 @@ window.HoriHori.Engine = (function () {
 
   function usePotion(choice) {
     Sound.unlock();
-    if (bigBangSequence.active || potionGauge < 100) {
+    if (gamePaused || bigBangSequence.active || potionGauge < 100) {
       return false;
     }
     if (choice !== "apple" && choice !== "tnt" && choice !== "overcharge") {
@@ -800,7 +824,10 @@ window.HoriHori.Engine = (function () {
     if (choice === "apple") {
       spawnFloatingApple("golden");
     } else if (choice === "tnt") {
-      tntState = { active: true, hits: 0, autoAccum: 0 };
+      tntState = createTntActive(true);
+      if (Render.triggerTntDrop) {
+        Render.triggerTntDrop();
+      }
     } else if (choice === "overcharge") {
       activeBuffs.overchargeRemain = DATA.POTION_OVERCHARGE_SEC || 10;
     }
@@ -811,7 +838,7 @@ window.HoriHori.Engine = (function () {
 
   function handleTap(canvasX, canvasY) {
     Sound.unlock();
-    if (bigBangSequence.active) {
+    if (gamePaused || bigBangSequence.active) {
       return;
     }
     var s = State.get();
@@ -945,15 +972,10 @@ window.HoriHori.Engine = (function () {
     }
 
     if (tntState.active) {
-      tntState.hits += 1;
-      potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
-      Render.triggerTntHit();
-      Sound.playFuse();
-      if (tntState.hits >= DATA.TNT_HITS_NEEDED) {
-        var expRes = explodeTnt(s);
-        notifyUI(expRes.uiEvent || "tnt_exploded");
-      } else {
-        notifyUI();
+      if (!tntState.fusing) {
+        potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
+        startTntFuse();
+        notifyUI("tnt_fusing");
       }
       return;
     }
@@ -963,30 +985,35 @@ window.HoriHori.Engine = (function () {
 
     var blockDef = State.getBlockForDepth(s.depth);
     var maxHp = State.getBlockMaxHp(s.depth, s);
-    if (!Number.isFinite(s.currentBlockHp) || s.currentBlockHp <= 0) {
+    var hpInvalid = !Number.isFinite(s.currentBlockHp);
+    if (hpInvalid) {
+      s.currentBlockHp = 0;
+    } else if (s.currentBlockHp <= 0) {
       s.currentBlockHp = maxHp;
     }
     var clickPower = State.getClickPower(s, activeBuffs, comboCount);
-    if (!Number.isFinite(clickPower) || State.isOverflowValue(clickPower)) {
-      checkBigBang(s, clickPower);
-      return;
-    }
-
     var isCrit = Math.random() < State.getCritChance(s);
     var rawDamage = isCrit ? Math.round(clickPower * State.getCritMultiplier(s)) : clickPower;
-    if (!Number.isFinite(rawDamage)) {
-      checkBigBang(s, rawDamage);
+
+    if (!Number.isFinite(clickPower) || !Number.isFinite(rawDamage) || hpInvalid) {
+      s.currentBlockHp = 0;
+      potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
+      Render.triggerHit(canvasX, canvasY, Format.formatNumber(Infinity, s.settings.hiraganaMode), blockDef.particleColors, true);
+      Sound.playCritHit();
+      autoSoundCooldown = 0;
+      var ovRes = awardBlockBreak(s, blockDef, true, true);
+      if (!checkBigBang(s, rawDamage)) {
+        State.save();
+        notifyUI(ovRes.uiEvent);
+      }
       return;
     }
-    var actualDamage = Math.min(s.currentBlockHp, Math.max(1, rawDamage));
 
+    var actualDamage = Math.min(s.currentBlockHp, Math.max(1, rawDamage));
     s.currentBlockHp = Math.max(0, State.safeNum(s.currentBlockHp - actualDamage, 0));
     potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
 
     var dmgStr = Format.formatNumber(rawDamage, s.settings.hiraganaMode);
-    if (checkBigBang(s, rawDamage)) {
-      return;
-    }
     Render.triggerHit(canvasX, canvasY, dmgStr, blockDef.particleColors, isCrit);
     if (isCrit) {
       Sound.playCritHit();
@@ -1005,20 +1032,18 @@ window.HoriHori.Engine = (function () {
       State.save();
     }
 
-    notifyUI(eventName);
+    if (!checkBigBang(s, rawDamage)) {
+      notifyUI(eventName);
+    }
   }
 
   function processAutoMining(dt) {
     var s = State.get();
-    if (bigBangSequence.active || overflowState.active || State.isSealedBedrock(s)) {
+    if (gamePaused || bigBangSequence.active || overflowState.active || State.isSealedBedrock(s)) {
       return false;
     }
     var dps = State.getDps(s, activeBuffs);
     if (dps <= 0) {
-      return false;
-    }
-    if (!Number.isFinite(dps) || State.isOverflowValue(dps)) {
-      checkBigBang(s, dps);
       return false;
     }
 
@@ -1027,10 +1052,14 @@ window.HoriHori.Engine = (function () {
     }
 
     if (tntState.active) {
-      tntState.autoAccum += dt * 0.75;
-      if (tntState.hits + Math.floor(tntState.autoAccum) >= DATA.TNT_HITS_NEEDED) {
-        explodeTnt(s);
-        notifyUI("tnt_exploded");
+      return true;
+    }
+
+    if (!Number.isFinite(dps) || !Number.isFinite(s.currentBlockHp)) {
+      s.currentBlockHp = 0;
+      var infRes = awardBlockBreak(s, State.getBlockForDepth(s.depth), true, true, true);
+      if (!checkBigBang(s, dps)) {
+        notifyUI(infRes.uiEvent);
       }
       return true;
     }
@@ -1039,15 +1068,28 @@ window.HoriHori.Engine = (function () {
     if (damageBudget <= 0) {
       return false;
     }
+    if (!Number.isFinite(damageBudget)) {
+      s.currentBlockHp = 0;
+      var infRes2 = awardBlockBreak(s, State.getBlockForDepth(s.depth), true, true, true);
+      if (!checkBigBang(s, damageBudget)) {
+        notifyUI(infRes2.uiEvent);
+      }
+      return true;
+    }
 
     var breaksThisFrame = 0;
     var brokeAny = false;
     var treasureDroppedThisFrame = false;
     var lastEvent = null;
+    var maxLoops = Math.min(20, DATA.MAX_BREAKS_PER_FRAME || 8);
 
-    while (damageBudget > 0 && breaksThisFrame < DATA.MAX_BREAKS_PER_FRAME && !tntState.active) {
+    while (damageBudget > 0 && breaksThisFrame < maxLoops && !tntState.active && !bigBangSequence.active && !State.isSealedBedrock(s)) {
+      if (!Number.isFinite(s.currentBlockHp) || !Number.isFinite(damageBudget)) {
+        s.currentBlockHp = 0;
+        break;
+      }
       if (damageBudget >= s.currentBlockHp) {
-        damageBudget -= s.currentBlockHp;
+        damageBudget = Math.max(0, State.safeNum(damageBudget - s.currentBlockHp, 0));
         breaksThisFrame += 1;
         brokeAny = true;
 
@@ -1061,7 +1103,7 @@ window.HoriHori.Engine = (function () {
           lastEvent = res.uiEvent;
         }
       } else {
-        s.currentBlockHp -= damageBudget;
+        s.currentBlockHp = Math.max(0, State.safeNum(s.currentBlockHp - damageBudget, 0));
         damageBudget = 0;
       }
     }
@@ -1091,7 +1133,28 @@ window.HoriHori.Engine = (function () {
   }
 
   function updateEventsAndBuffs(dt) {
+    if (gamePaused || bigBangSequence.active) {
+      return false;
+    }
     var changed = false;
+    var s = State.get();
+    if (tntState.active) {
+      if (tntState.fusing) {
+        tntState.fuseTimer -= dt;
+        changed = true;
+        if (tntState.fuseTimer <= 0) {
+          explodeTnt(s);
+          notifyUI("tnt_exploded");
+        }
+      } else {
+        tntState.idleTimer = (tntState.idleTimer || 0) + dt;
+        var waitNeed = tntState.fromPotion ? 0.52 : 0.4;
+        if (tntState.idleTimer >= waitNeed) {
+          startTntFuse();
+          changed = true;
+        }
+      }
+    }
     if (activeBuffs.goldenRemain > 0) {
       activeBuffs.goldenRemain = Math.max(0, activeBuffs.goldenRemain - dt);
       if (activeBuffs.goldenRemain === 0) {
@@ -1131,7 +1194,6 @@ window.HoriHori.Engine = (function () {
       changed = true;
     }
 
-    var s = State.get();
     if (floatingApple) {
       floatingApple.age += dt;
       floatingApple.life -= dt;
@@ -1344,22 +1406,177 @@ window.HoriHori.Engine = (function () {
     s.prestige.netherStars = Math.max(0, Math.floor(State.safeNum(s.prestige.netherStars - cost, 0)));
     s.prestige.skills[skillId] = lv + 1;
 
-    // スタートダッシュ・初期村人購入時は現在ランも即引き上げ
-    if (skillId === "start_dash" && s.pickaxeLevel < lv + 1) {
-      s.pickaxeLevel = Math.min(DATA.PICKAXES.length - 1, lv + 1);
-    }
-    if (skillId === "starter_villagers") {
-      var minVil = (lv + 1) * 5;
-      if ((s.helpers.villager || 0) < minVil) {
-        s.helpers.villager = minVil;
-      }
-    }
-
     checkMissionsAndClear(s);
     Sound.playLevelUp();
     State.save();
     notifyUI("prestige_skill_bought");
     return true;
+  }
+
+  function setPaused(flag) {
+    gamePaused = Boolean(flag);
+  }
+
+  function departFromPrestige() {
+    Sound.unlock();
+    var s = State.get();
+    if (State.calcPendingNetherStars(s) > 0) {
+      doPrestige();
+      s = State.get();
+    } else if (!s.prestigeTutorialDone && s.prestige && s.prestige.count > 0) {
+      s.prestigeTutorialDone = true;
+    }
+    var startDashLv = State.getPrestigeSkillLevel(s, "start_dash");
+    if (startDashLv > 0) {
+      var targetPickaxe = Math.min(DATA.PICKAXES.length - 1, startDashLv);
+      if (s.pickaxeLevel < targetPickaxe) {
+        s.pickaxeLevel = targetPickaxe;
+      }
+    }
+    var starterVilLv = State.getPrestigeSkillLevel(s, "starter_villagers");
+    if (starterVilLv > 0) {
+      var minVil = starterVilLv * 5;
+      if ((s.helpers.villager || 0) < minVil) {
+        s.helpers.villager = minVil;
+      }
+    }
+    checkMissionsAndClear(s);
+    gamePaused = false;
+    State.save();
+    Sound.playFanfare();
+    notifyUI("departed_world");
+    return true;
+  }
+
+  function toggleAutoBuy() {
+    var s = State.get();
+    if (!s.settings) {
+      s.settings = { sound: true, hiraganaMode: true, autoBuyEnabled: true };
+    }
+    s.settings.autoBuyEnabled = !(s.settings.autoBuyEnabled !== false);
+    State.save();
+    notifyUI("autobuy_toggled");
+    return s.settings.autoBuyEnabled;
+  }
+
+  function buyAbilitySilent(abilityId) {
+    var s = State.get();
+    var def = State.getAbilityDef(abilityId);
+    if (!def || !State.isAbilityUnlocked(s, abilityId)) {
+      return false;
+    }
+    var lv = (s.abilities && s.abilities[abilityId]) || 0;
+    if (def.maxLevel !== null && def.maxLevel !== undefined && lv >= def.maxLevel) {
+      return false;
+    }
+    var cost = State.getAbilityCost(abilityId, lv);
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(s.coins) || s.coins < cost) {
+      return false;
+    }
+    s.coins = Math.max(0, State.safeNum(s.coins - cost, 0));
+    s.abilities[abilityId] = lv + 1;
+    if (abilityId === "hpReduce") {
+      s.currentBlockHp = Math.min(s.currentBlockHp, State.getBlockMaxHp(s.depth, s));
+    }
+    checkMissionsAndClear(s);
+    return true;
+  }
+
+  function buyHelperSilent(helperId) {
+    var s = State.get();
+    var def = State.getHelperDef(helperId);
+    if (!def) {
+      return false;
+    }
+    var count = (s.helpers && s.helpers[helperId]) || 0;
+    var cost = State.getHelperCost(helperId, count);
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(s.coins) || s.coins < cost) {
+      return false;
+    }
+    s.coins = Math.max(0, State.safeNum(s.coins - cost, 0));
+    s.helpers[helperId] = count + 1;
+    State.syncUnlockedAbilities(s);
+    if (Render.triggerHelperSpawn) {
+      Render.triggerHelperSpawn(helperId);
+    }
+    checkMissionsAndClear(s);
+    return true;
+  }
+
+  function processAutoBuyers() {
+    if (gamePaused || bigBangSequence.active) {
+      return false;
+    }
+    var s = State.get();
+    if (!s || !s.introSeen || (s.settings && s.settings.autoBuyEnabled === false)) {
+      return false;
+    }
+    var didBuy = false;
+
+    if (State.getPrestigeSkillLevel(s, "auto_pickaxe") >= 1) {
+      for (var pIdx = DATA.PICKAXES.length - 1; pIdx > s.pickaxeLevel; pIdx--) {
+        var px = DATA.PICKAXES[pIdx];
+        if (px && px.phase <= 2 && Number.isFinite(px.cost) && Number.isFinite(s.coins) && s.coins >= px.cost) {
+          if (buyPickaxe(pIdx)) {
+            didBuy = true;
+          }
+          break;
+        }
+      }
+    }
+
+    if (State.getPrestigeSkillLevel(s, "auto_ability") >= 1 && !bigBangSequence.active) {
+      for (var aStep = 0; aStep < 3; aStep++) {
+        var bestAbId = null;
+        var bestAbCost = Infinity;
+        var budgetAb = Number.isFinite(s.coins) ? s.coins * 0.1 : 0;
+        for (var ai = 0; ai < DATA.ABILITIES.length; ai++) {
+          var ab = DATA.ABILITIES[ai];
+          if (!State.isAbilityUnlocked(s, ab.id)) {
+            continue;
+          }
+          var abLv = (s.abilities && s.abilities[ab.id]) || 0;
+          if (ab.maxLevel !== null && ab.maxLevel !== undefined && abLv >= ab.maxLevel) {
+            continue;
+          }
+          var abCost = State.getAbilityCost(ab.id, abLv);
+          if (Number.isFinite(abCost) && abCost <= budgetAb && abCost < bestAbCost) {
+            bestAbCost = abCost;
+            bestAbId = ab.id;
+          }
+        }
+        if (!bestAbId || !buyAbilitySilent(bestAbId)) {
+          break;
+        }
+        didBuy = true;
+      }
+    }
+
+    if (State.getPrestigeSkillLevel(s, "auto_helper") >= 1 && !bigBangSequence.active) {
+      for (var hStep = 0; hStep < 3; hStep++) {
+        var bestHId = null;
+        var bestHCost = Infinity;
+        var budgetH = Number.isFinite(s.coins) ? s.coins * 0.1 : 0;
+        for (var hi = 0; hi < DATA.HELPERS.length; hi++) {
+          var hd = DATA.HELPERS[hi];
+          var hCount = (s.helpers && s.helpers[hd.id]) || 0;
+          var hCost = State.getHelperCost(hd.id, hCount);
+          if (Number.isFinite(hCost) && hCost <= budgetH && hCost < bestHCost) {
+            bestHCost = hCost;
+            bestHId = hd.id;
+          }
+        }
+        if (!bestHId || !buyHelperSilent(bestHId)) {
+          break;
+        }
+        didBuy = true;
+      }
+    }
+
+    if (didBuy) {
+      notifyUI("autobuy");
+    }
+    return didBuy;
   }
 
   function markTreasuresRead() {
@@ -1420,6 +1637,7 @@ window.HoriHori.Engine = (function () {
 
   function resetGame() {
     pendingOfflineReward = null;
+    gamePaused = false;
     State.reset();
     var s = State.get();
     resetRuntimeState(s);
@@ -1474,7 +1692,10 @@ window.HoriHori.Engine = (function () {
   }
 
   function debugSpawnTnt() {
-    tntState = { active: true, hits: 0, autoAccum: 0 };
+    tntState = createTntActive(true);
+    if (Render.triggerTntDrop) {
+      Render.triggerTntDrop();
+    }
     notifyUI();
   }
 
@@ -1552,6 +1773,11 @@ window.HoriHori.Engine = (function () {
     }
 
     var sBefore = State.get();
+    if (gamePaused) {
+      rafId = window.requestAnimationFrame(loop);
+      return;
+    }
+
     if (bigBangSequence.active) {
       updateBigBangSequence(realDt);
       uiRefreshTimer += realDt;
@@ -1587,6 +1813,11 @@ window.HoriHori.Engine = (function () {
     var overflowTicked = updateOverflow(realDt);
     var buffTicked = updateEventsAndBuffs(simDt);
     var isAutoMining = processAutoMining(simDt);
+    autoBuyTimer += realDt;
+    if (autoBuyTimer >= 0.25) {
+      autoBuyTimer = 0;
+      processAutoBuyers();
+    }
     if (isAutoMining || buffTicked || overflowTicked) {
       uiRefreshTimer += realDt;
       var refreshInterval = (buffTicked || overflowState.active) ? 0.05 : 0.12;
@@ -1619,6 +1850,7 @@ window.HoriHori.Engine = (function () {
 
     Render.render(s, blockDef, biomeDef, crackStage, renderDt, {
       tntState: tntState,
+      blocksUntilTnt: blocksUntilTnt,
       floatingApple: floatingApple,
       feverSpeed: feverSpeed,
       overflowState: overflowState,
@@ -1632,6 +1864,7 @@ window.HoriHori.Engine = (function () {
 
   function init(onUpdate) {
     uiNotifyCallback = onUpdate;
+    gamePaused = false;
     var s = State.load();
     Sound.setEnabled(s.settings.sound);
     resetRuntimeState(s);
@@ -1673,6 +1906,11 @@ window.HoriHori.Engine = (function () {
     buyPickaxe: buyPickaxe,
     buyHelper: buyHelper,
     doPrestige: doPrestige,
+    departFromPrestige: departFromPrestige,
+    setPaused: setPaused,
+    isPaused: function () { return gamePaused; },
+    toggleAutoBuy: toggleAutoBuy,
+    processAutoBuyers: processAutoBuyers,
     doBigBangPrestige: doBigBangPrestige,
     confirmBigBangRestart: confirmBigBangRestart,
     getBigBangSequence: function () { return bigBangSequence; },
@@ -1690,9 +1928,11 @@ window.HoriHori.Engine = (function () {
       return { active: overflowState.active, phase: phase, cooldown: overflowCooldown, ready: overflowCooldown <= 0 && !overflowState.active, pierceCount: overflowState.pierceCount };
     },
     _updateOverflowForTest: updateOverflow,
+    _updateEventsForTest: updateEventsAndBuffs,
     usePotion: usePotion,
     activateAppleBuff: activateAppleBuff,
-    spawnTntForTest: function () { tntState = { active: true, hits: 0, autoAccum: 0 }; },
+    spawnTntForTest: function (fromPotion) { tntState = createTntActive(Boolean(fromPotion)); },
+    setBlocksUntilTntForTest: function (n) { blocksUntilTnt = n; },
     getPendingOfflineReward: getPendingOfflineReward,
     claimOfflineReward: claimOfflineReward,
     dismissIntro: dismissIntro,

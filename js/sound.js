@@ -383,16 +383,33 @@ window.HoriHori.Sound = (function () {
     noise.buffer = noiseBuffer;
     var filter = audio.createBiquadFilter();
     filter.type = "highpass";
-    filter.frequency.setValueAtTime(2400, now);
+    filter.frequency.setValueAtTime(2800, now);
 
     var nGain = audio.createGain();
-    softAttackGain(nGain, 0.22, now, now + 0.24);
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(0.24, now + 0.03);
+    nGain.gain.setValueAtTime(0.2, now + 0.25);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
 
     noise.connect(filter);
     filter.connect(nGain);
     nGain.connect(masterGain);
     noise.start(now);
-    noise.stop(now + 0.25);
+    noise.stop(now + 0.36);
+
+    for (var i = 0; i < 3; i++) {
+      var spark = audio.createOscillator();
+      var sGain = audio.createGain();
+      var t = now + i * 0.1;
+      spark.type = "triangle";
+      spark.frequency.setValueAtTime(1400 + i * 260, t);
+      spark.frequency.exponentialRampToValueAtTime(700, t + 0.05);
+      softAttackGain(sGain, 0.09, t, t + 0.055);
+      spark.connect(sGain);
+      sGain.connect(masterGain);
+      spark.start(t);
+      spark.stop(t + 0.06);
+    }
   }
 
   function playFanfare() {
