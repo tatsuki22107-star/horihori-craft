@@ -2052,6 +2052,69 @@ window.HoriHori.Sprites = (function () {
         "................",
         "................"
       ]
+    },
+    soul_torch: {
+      palette: { o: "#101b2e", w: "#e6ffff", y: "#42f5e6", f: "#1d8cff", d: "#5c3d24", l: "#8c5c34" },
+      grid: [
+        "................",
+        ".......yy.......",
+        "......ywwy......",
+        "......ywwy......",
+        "......fyyf......",
+        "......offo......",
+        "......ollo......",
+        "......oldo......",
+        "......oldo......",
+        "......oldo......",
+        "......oldo......",
+        "......oldo......",
+        "......oldo......",
+        "......oldo......",
+        "......oooo......",
+        "................"
+      ]
+    },
+    mimic_chest: {
+      palette: { o: "#2c1a04", h: "#fff799", g: "#ffd230", d: "#b87809", s: "#d9dadf", r: "#ff2e4d", b: "#18141c", w: "#ffffff" },
+      grid: [
+        "................",
+        "..oooooooooooo..",
+        ".ohhhhhhhhhhhgo.",
+        ".ogggggggggggdo.",
+        ".ogggsssssgggdo.",
+        ".ogggsbbbsgggdo.",
+        ".oooooooooooooo.",
+        ".odddssssssdddo.",
+        ".odbbbwbbwbbbdo.",
+        ".odddwddddwdddo.",
+        ".odddrrrrrrdddo.",
+        ".ogggggggggggdo.",
+        ".oddddddddddddo.",
+        "..oooooooooooo..",
+        "................",
+        "................"
+      ]
+    },
+    rainbow_creeper: {
+      palette: { o: "#14101c", r: "#ff4d6d", y: "#ffe047", g: "#48e662", c: "#42f5e6", b: "#6b7cff", p: "#e066ff", k: "#181421" },
+      grid: [
+        "................",
+        "....oooooooo....",
+        "...orrrrryyyo...",
+        "...orkkrykkyo...",
+        "...oykkygkkyo...",
+        "...occckkccco...",
+        "...obbkkkkbbo...",
+        "...oppkoookpo...",
+        "....oooooooo....",
+        "....orrrrrro....",
+        "....oyyyyyyo....",
+        "....oggggggo....",
+        "...ooccccccoo...",
+        "...obbboobbbo...",
+        "...opppoopppo...",
+        "...oooo..oooo..."
+      ]
     }
   };
 

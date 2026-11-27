@@ -70,6 +70,11 @@ window.HoriHori.DATA = {
   OVERFLOW_BASE_PIERCE: 30,
   OVERFLOW_MAX_PIERCE: 100,
   OVERFLOW_DURATION_SEC: 1.8,
+  MIMIC_CHANCE: 0.008,
+  RAINBOW_CREEPER_CHANCE: 0.003,
+  BLUE_TORCH_SEC: 15,
+  BLUE_TORCH_COOLDOWN_SEC: 60,
+  NIGHT_BONUS_BLOCKS: 10,
 
   BIOMES: [
     {
@@ -921,6 +926,69 @@ window.HoriHori.DATA = {
     legend: { id: "legend", bonus: 0.25, weight: 8, nameHira: "レジェンド", nameKanji: "レジェンド", color: "#ffd230" }
   },
 
+  SECRETS: [
+    {
+      id: "blue_torch",
+      icon: "🕯️",
+      nameHira: "あおい たいまつ",
+      nameKanji: "青い松明",
+      hintHira: "ほっている かべの たいまつを なんかいも タップすると…？",
+      hintKanji: "掘っている壁の松明を何回もタップすると…？",
+      descHira: "左右のいわかべを5かいれんぞくタップでまっくらに！もう1かいタップでソウルたいまつ＆おたから2ばい！",
+      descKanji: "左右の岩壁を5回連続タップで暗転！もう1回タップで青い炎が灯り、15秒間お宝発見率2倍！"
+    },
+    {
+      id: "coin_rain",
+      icon: "🪙",
+      nameHira: "コインの あめ",
+      nameKanji: "コインの雨",
+      hintHira: "いちばんうえの おかねマークを いっぱい タップしてみよう",
+      hintKanji: "一番上のお金マークを連続でタップしてみよう",
+      descHira: "画面うえのコインアイコンを10かいれんぞくタップ！1しゅう1かい、おおあめのコインボーナス！",
+      descKanji: "画面上部のコインアイコンを10回連続タップ！1周1回、空からコインの雨が降るボーナス！"
+    },
+    {
+      id: "lucky_777",
+      icon: "🎰",
+      nameHira: "ラッキー777",
+      nameKanji: "ラッキー777",
+      hintHira: "ふかさ 777m に ちょうど とどくと なにかが おきる！？",
+      hintKanji: "深さ 777m に到達すると何かが起きる！？",
+      descHira: "ふかさ777mをこえたときにスロット大あたり！手持ちコインが+77%もふえるフィーバー！",
+      descKanji: "深さ777mを通過するとスロット大当たり！所持コインが+77%増える大フィーバー！"
+    },
+    {
+      id: "shooting_star",
+      icon: "🌙",
+      nameHira: "ながれぼし ボーナス",
+      nameKanji: "流れ星おやすみボーナス",
+      hintHira: "よる おそく（21じ〜あさ5じ）に ほると 夜空に…？",
+      hintKanji: "夜遅く（21時〜朝5時）に掘ると…？",
+      descHira: "よる21:00〜4:59のあいだに10ブロックほると、1日1かい ながれぼし＆フィーバープレゼント！",
+      descKanji: "夜21:00〜4:59の間に10ブロック掘ると、1日1回流れ星と共にフィーバーが自動発動！"
+    },
+    {
+      id: "mimic_chest",
+      icon: "🎁",
+      nameHira: "ミミックたからばこ",
+      nameKanji: "ミミック宝箱ブロック",
+      hintHira: "たまーに きんいろの たからばこ ブロックが ほりだされるよ",
+      hintKanji: "ごく稀に金色の宝箱ブロックが出現するよ",
+      descHira: "0.8%のかくりつで出現するゴールデンたからばこ！わると大量コイン＋TNTかリンゴが確定！",
+      descKanji: "0.8%の確率で出現する金色ミミック！破壊すると大量コイン＋TNTか金のリンゴ確定！"
+    },
+    {
+      id: "rainbow_creeper",
+      icon: "🌈",
+      nameHira: "にじいろ クリーパー",
+      nameKanji: "虹色クリーパー",
+      hintHira: "たまに ほったあと おさんぽしてくる ナゾの いきものを タップ！",
+      hintKanji: "稀に通り過ぎる虹色の小さな生き物をタップ！",
+      descHira: "0.3%で出現して3.5びょうおさんぽ！にげるまえにタップするとネザースターと大量コインGET！",
+      descKanji: "0.3%の確率で歩いてくるレア生物！逃げる前にタップするとネザースター＆大量コイン獲得！"
+    }
+  ],
+
   TREASURES: [
     // --- 既存 1〜30（セーブ互換維持） ---
     { id: "treasure_1", biomeId: "plains", rarity: "common", nameHira: "こだいコイン", nameKanji: "古代コイン", descHira: "むかしの おかね。ピカピカしてる！", descKanji: "昔のお金。今でもピカピカ光っている！", spriteId: "treasure_1" },
@@ -1203,7 +1271,19 @@ window.HoriHori.DATA = {
       bigBangTitle: "🌌 ビッグバン たっせい！",
       bigBangSub: "うちゅうの げんかいを こえた！",
       bigBangDesc: "すうじの げんかい（∞）を とっぱしたよ！ てんせいがめんで『ビッグバンてんせい』ができるようになった！",
-      bigBangPrestigeBtn: "🌌 ビッグバンてんせい（えいきゅう×1000ばい！）"
+      bigBangPrestigeBtn: "🌌 ビッグバンてんせい（えいきゅう×1000ばい！）",
+      secretMemoTitle: "🔮 ひみつ メモ（{found} / {total}）",
+      secretMasterBadge: "👑 ひみつマスター！",
+      secretLockedName: "？？？",
+      mimicBlockName: "🎁 ミミックたからばこ！",
+      blueTorchLabel: "🕯️ ソウルたいまつ：おたから×2（{sec}s）",
+      toastBlueTorchDark: "🕯️ あれっ！？ たいまつが きえちゃった… もう1かい タップ！",
+      toastBlueTorchOn: "🕯️ ひみつ『あおい たいまつ』！ 15びょうかん おたから×2ばい！",
+      toastCoinRain: "🪙 ひみつ『コインの あめ』！ +{coins} コイン！",
+      toastLucky777: "🎰 ラッキー777！ ふかさ777m ボーナス +{coins} コイン！",
+      toastShootingStar: "🌙 ながれぼしのおやすみボーナス！ フィーバープレゼント＆ムリしすぎないでね！",
+      toastMimicOpen: "🎁 ミミックたからばこ オープン！ +{coins} コイン ＆ プレゼント！",
+      toastRainbowCreeper: "🌈 にじいろクリーパー つかまえた！ +{stars}🌟 ＆ +{coins} コイン！"
     },
     kanji: {
       title: "ほりほりクラフト",
@@ -1338,7 +1418,19 @@ window.HoriHori.DATA = {
       bigBangTitle: "🌌 ビッグバン達成！",
       bigBangSub: "宇宙の限界を超えた！",
       bigBangDesc: "数値の限界（∞）を突破したよ！ 転生画面で『ビッグバン転生』ができるようになった！",
-      bigBangPrestigeBtn: "🌌 ビッグバン転生（永久×1000倍！）"
+      bigBangPrestigeBtn: "🌌 ビッグバン転生（永久×1000倍！）",
+      secretMemoTitle: "🔮 ひみつ メモ（{found} / {total}）",
+      secretMasterBadge: "👑 ひみつマスター！",
+      secretLockedName: "？？？",
+      mimicBlockName: "🎁 ミミック宝箱！",
+      blueTorchLabel: "🕯️ ソウル松明：お宝×2（{sec}s）",
+      toastBlueTorchDark: "🕯️ あれっ！？ 松明が消えちゃった… もう1回タップ！",
+      toastBlueTorchOn: "🕯️ 秘密『青い松明』発動！ 15秒間お宝発見率×2倍！",
+      toastCoinRain: "🪙 秘密『コインの雨』！ +{coins} コイン獲得！",
+      toastLucky777: "🎰 ラッキー777！ 深さ777mボーナス +{coins} コイン！",
+      toastShootingStar: "🌙 流れ星のおやすみボーナス！ フィーバー贈呈＆無理しすぎないでね！",
+      toastMimicOpen: "🎁 ミミック宝箱開封！ +{coins} コイン ＆ お宝ゲット！",
+      toastRainbowCreeper: "🌈 虹色クリーパー捕獲！ +{stars}🌟 ＆ +{coins} コイン！"
     }
   }
 };

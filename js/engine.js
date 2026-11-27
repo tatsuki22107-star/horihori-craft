@@ -38,6 +38,18 @@ window.HoriHori.Engine = (function () {
   var debugState = { autoTap: false, speedMult: 1, autoTapAccum: 0 };
   var comboCount = 0;
   var comboTimer = 0;
+  var debugHourOverride = null;
+  var wallTapTimes = [];
+  var blueTorchPhase = "normal";
+  var blueTorchRemain = 0;
+  var blueTorchCooldown = 0;
+  var coinTapCount = 0;
+  var coinTapTimer = 0;
+  var lucky777TriggeredThisRun = false;
+  var nightBlocksCount = 0;
+  var nightBlocksDate = "";
+  var isMimicBlock = false;
+  var rainbowCreeper = null;
 
   function randRange(min, max) {
     return min + Math.random() * (max - min);
@@ -99,6 +111,104 @@ window.HoriHori.Engine = (function () {
     }
   }
 
+  function getCurrentHour() {
+    if (typeof debugHourOverride === "number") {
+      return debugHourOverride;
+    }
+    return new Date().getHours();
+  }
+
+  function getLocalDateKey() {
+    var d = new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (day < 10 ? "0" + day : day);
+  }
+
+  function unlockSecret(s, secretId, payload) {
+    if (!s || !State.getSecretDef || !State.getSecretDef(secretId)) {
+      return false;
+    }
+    if (!Array.isArray(s.secrets)) {
+      s.secrets = [];
+    }
+    var isFirst = s.secrets.indexOf(secretId) === -1;
+    if (isFirst) {
+      s.secrets.push(secretId);
+    }
+    pushEvent("secret_" + secretId, payload || null);
+    return isFirst;
+  }
+
+  function checkLucky777(s, prevDepth) {
+    if (lucky777TriggeredThisRun || prevDepth >= 777 || s.depth < 777) {
+      return false;
+    }
+    lucky777TriggeredThisRun = true;
+    var minGain = State.getFinalBreakReward(s.depth, s, activeBuffs) * 77;
+    var pctGain = s.coins === Infinity ? Infinity : Math.round(s.coins * 0.77);
+    var bonus = s.coins === Infinity ? Infinity : Math.max(minGain, pctGain);
+    addCoins(s, bonus, { bypassSilverfish: true });
+    Sound.playJackpot();
+    if (Render.triggerLucky777) {
+      Render.triggerLucky777();
+    }
+    unlockSecret(s, "lucky_777", { coins: bonus });
+    return true;
+  }
+
+  function spawnRainbowCreeper() {
+    var size = Render.getSize ? Render.getSize() : { width: 320, height: 320 };
+    var wallW = Render.getWallWidth ? Render.getWallWidth() : 44;
+    var fromLeft = Math.random() < 0.5;
+    var minX = wallW + 18;
+    var maxX = Math.max(minX + 40, size.width - wallW - 18);
+    var startX = fromLeft ? minX : maxX;
+    var endX = fromLeft ? maxX : minX;
+    var dur = 3.5;
+    rainbowCreeper = {
+      x: startX,
+      y: Math.max(96, Math.round(size.height * 0.44)),
+      vx: (endX - startX) / dur,
+      life: dur,
+      maxLife: dur
+    };
+  }
+
+  function handleCoinIconTap() {
+    Sound.unlock();
+    var s = State.get();
+    if (!s.introSeen || s.coinRainUsedThisRun) {
+      coinTapCount = 0;
+      coinTapTimer = 0;
+      return false;
+    }
+    coinTapCount += 1;
+    coinTapTimer = 2.0;
+    Sound.playPop();
+    if (coinTapCount >= 10) {
+      coinTapCount = 0;
+      coinTapTimer = 0;
+      s.coinRainUsedThisRun = true;
+      var dps = State.getDps(s, activeBuffs);
+      var blockReward = State.getFinalBreakReward(s.depth, s, activeBuffs);
+      var gain = (dps === Infinity || blockReward === Infinity)
+        ? Infinity
+        : Math.max(blockReward * 15, Math.round(dps * 15));
+      addCoins(s, gain, { bypassSilverfish: true });
+      checkMissionsAndClear(s);
+      Sound.playCoinRain();
+      if (Render.triggerCoinRain) {
+        Render.triggerCoinRain();
+      }
+      unlockSecret(s, "coin_rain", { coins: gain });
+      State.save();
+      notifyUI("secret_coin_rain");
+      return true;
+    }
+    return false;
+  }
+
   function addCoins(s, amount, opts) {
     if (amount <= 0 || (!isFinite(amount) && amount !== Infinity)) {
       return;
@@ -136,6 +246,9 @@ window.HoriHori.Engine = (function () {
     var dropChance = viaTnt
       ? Math.min(0.12, 0.04 + State.getTreasureDropChance(s))
       : State.getTreasureDropChance(s);
+    if (blueTorchRemain > 0) {
+      dropChance = Math.min(0.85, dropChance * 2);
+    }
 
     var shouldDrop = false;
     if (!viaTnt && s.treasures.length === 0 && s.depth >= 25) {
@@ -292,6 +405,7 @@ window.HoriHori.Engine = (function () {
       exploded: false
     };
     overflowCooldown = stats.cooldownSec;
+    isMimicBlock = false;
     tntState = { active: false, hits: 0, autoAccum: 0 };
     Sound.playOverflow();
     pushEvent("overflow_start", { pierce: pierce });
@@ -323,7 +437,9 @@ window.HoriHori.Engine = (function () {
       var targetApplied = Math.floor(p * overflowState.pierceCount);
       while (overflowState.appliedDepth < targetApplied) {
         overflowState.totalCoins += State.getFinalBreakReward(s.depth, s, activeBuffs);
+        var prevOvDepth = s.depth;
         s.depth += 1;
+        checkLucky777(s, prevOvDepth);
         overflowState.appliedDepth += 1;
         if (Render.triggerDepthScroll) {
           Render.triggerDepthScroll(1.5);
@@ -334,7 +450,9 @@ window.HoriHori.Engine = (function () {
     if (overflowState.elapsed >= overflowState.duration) {
       while (overflowState.appliedDepth < overflowState.pierceCount) {
         overflowState.totalCoins += State.getFinalBreakReward(s.depth, s, activeBuffs);
+        var prevOvDepthEnd = s.depth;
         s.depth += 1;
+        checkLucky777(s, prevOvDepthEnd);
         overflowState.appliedDepth += 1;
       }
       overflowState.active = false;
@@ -358,12 +476,19 @@ window.HoriHori.Engine = (function () {
   }
 
   function awardBlockBreak(s, blockDef, playFx, allowTntCountdown, allowTreasureRoll) {
+    var wasMimic = isMimicBlock;
+    if (wasMimic) {
+      isMimicBlock = false;
+    }
+
     var baseFinal = State.getFinalBreakReward(s.depth, s, activeBuffs);
     var isLucky = Math.random() < State.getLuckyChance(s);
     var breakReward = isLucky ? Math.round(baseFinal * State.getLuckyMultiplier(s)) : baseFinal;
 
     addCoins(s, breakReward);
+    var prevDepth = s.depth;
     s.depth += 1;
+    checkLucky777(s, prevDepth);
     State.syncUnlockedAbilities(s);
     s.currentBlockHp = State.getBlockMaxHp(s.depth, s);
 
@@ -371,6 +496,7 @@ window.HoriHori.Engine = (function () {
       tntState.active = false;
       tntState.hits = 0;
       tntState.autoAccum = 0;
+      isMimicBlock = false;
       pushEvent("sealed_bedrock_reached", null);
     }
 
@@ -381,6 +507,47 @@ window.HoriHori.Engine = (function () {
         viaTnt: false,
         inFever: activeBuffs.goldenRemain > 0 || activeBuffs.enchantedRemain > 0
       });
+    }
+
+    if (wasMimic) {
+      var mimicCoins = baseFinal === Infinity ? Infinity : Math.max(1, Math.round(baseFinal * 20));
+      addCoins(s, mimicCoins, { bypassSilverfish: true });
+      if (!State.isSealedBedrock(s) && !tntState.active && Math.random() < 0.5) {
+        tntState = { active: true, hits: 0, autoAccum: 0 };
+      } else {
+        spawnFloatingApple("golden");
+      }
+      Sound.playSecret();
+      Sound.playLucky();
+      if (Render.triggerMimicOpen) {
+        Render.triggerMimicOpen();
+      }
+      unlockSecret(s, "mimic_chest", { coins: mimicCoins });
+    }
+
+    if (allowTntCountdown !== false) {
+      var hr = getCurrentHour();
+      if (hr >= 21 || hr < 5) {
+        var dateKey = getLocalDateKey();
+        if (s.lastNightBonusDate !== dateKey) {
+          if (nightBlocksDate !== dateKey) {
+            nightBlocksDate = dateKey;
+            nightBlocksCount = 0;
+          }
+          nightBlocksCount += 1;
+          if (nightBlocksCount >= (DATA.NIGHT_BONUS_BLOCKS || 10)) {
+            s.lastNightBonusDate = dateKey;
+            nightBlocksCount = 0;
+            activateAppleBuff("golden");
+            Sound.playSecret();
+            Sound.playFanfare();
+            if (Render.triggerShootingStar) {
+              Render.triggerShootingStar();
+            }
+            unlockSecret(s, "shooting_star", null);
+          }
+        }
+      }
     }
 
     if (playFx) {
@@ -404,6 +571,18 @@ window.HoriHori.Engine = (function () {
         tntState.active = true;
         tntState.hits = 0;
         tntState.autoAccum = 0;
+      }
+    }
+
+    if (!wasMimic && allowTntCountdown !== false && !tntState.active && !State.isSealedBedrock(s)) {
+      if (Math.random() < (DATA.MIMIC_CHANCE || 0.008)) {
+        isMimicBlock = true;
+      }
+    }
+
+    if (playFx && !rainbowCreeper && !State.isSealedBedrock(s)) {
+      if (Math.random() < (DATA.RAINBOW_CREEPER_CHANCE || 0.003)) {
+        spawnRainbowCreeper();
       }
     }
 
@@ -549,6 +728,36 @@ window.HoriHori.Engine = (function () {
     Sound.unlock();
     var s = State.get();
 
+    if (rainbowCreeper) {
+      var rdx = canvasX - rainbowCreeper.x;
+      var rdy = canvasY - rainbowCreeper.y;
+      if ((rdx * rdx + rdy * rdy) <= 36 * 36) {
+        var starGain = Math.max(1, Math.floor(((s.prestige && s.prestige.totalStars) || 0) * 0.1));
+        var rcDps = State.getDps(s, activeBuffs);
+        var rcBlock = State.getFinalBreakReward(s.depth, s, activeBuffs);
+        var rcCoins = (rcDps === Infinity || rcBlock === Infinity)
+          ? Infinity
+          : Math.max(rcBlock * 25, Math.round(rcDps * 20));
+        if (!s.prestige) {
+          s.prestige = { count: 0, bigBangCount: 0, netherStars: 0, totalStars: 0, skills: {} };
+        }
+        s.prestige.netherStars = (s.prestige.netherStars || 0) + starGain;
+        s.prestige.totalStars = (s.prestige.totalStars || 0) + starGain;
+        addCoins(s, rcCoins, { bypassSilverfish: true });
+        checkMissionsAndClear(s);
+        Sound.playSecret();
+        Sound.playJackpot();
+        if (Render.triggerRainbowCatch) {
+          Render.triggerRainbowCatch(rainbowCreeper.x, rainbowCreeper.y, "+" + starGain + "🌟");
+        }
+        rainbowCreeper = null;
+        unlockSecret(s, "rainbow_creeper", { stars: starGain, coins: rcCoins });
+        State.save();
+        notifyUI("secret_rainbow_creeper");
+        return;
+      }
+    }
+
     if (floatingApple) {
       var dx = canvasX - floatingApple.x;
       var dy = canvasY - floatingApple.y;
@@ -603,6 +812,35 @@ window.HoriHori.Engine = (function () {
             State.save();
             notifyUI();
           }
+          return;
+        }
+      }
+    }
+
+    var wallW = Render.getWallWidth ? Render.getWallWidth() : 44;
+    var cSize = Render.getSize ? Render.getSize() : { width: 320, height: 320 };
+    var isOnWall = !overflowState.active && (canvasX <= wallW + 12 || canvasX >= cSize.width - wallW - 12);
+    if (isOnWall) {
+      if (blueTorchPhase === "dark") {
+        blueTorchPhase = "blue";
+        blueTorchRemain = DATA.BLUE_TORCH_SEC || 15;
+        blueTorchCooldown = DATA.BLUE_TORCH_COOLDOWN_SEC || 60;
+        Sound.playSecret();
+        unlockSecret(s, "blue_torch", { phase: "blue" });
+        State.save();
+        notifyUI("secret_blue_torch");
+        return;
+      }
+      if (blueTorchPhase === "normal" && blueTorchCooldown <= 0) {
+        var nowMs = Date.now();
+        wallTapTimes.push(nowMs);
+        wallTapTimes = wallTapTimes.filter(function (ts) { return nowMs - ts <= 1500; });
+        if (wallTapTimes.length >= 5) {
+          wallTapTimes = [];
+          blueTorchPhase = "dark";
+          Sound.playPop();
+          pushEvent("secret_blue_torch_dark", null);
+          notifyUI("secret_blue_torch_dark");
           return;
         }
       }
@@ -759,6 +997,29 @@ window.HoriHori.Engine = (function () {
       activeBuffs.overchargeRemain = Math.max(0, activeBuffs.overchargeRemain - dt);
       changed = true;
     }
+    if (blueTorchPhase === "blue" && blueTorchRemain > 0) {
+      blueTorchRemain = Math.max(0, blueTorchRemain - dt);
+      if (blueTorchRemain === 0) {
+        blueTorchPhase = "normal";
+      }
+      changed = true;
+    } else if (blueTorchCooldown > 0 && blueTorchPhase === "normal") {
+      blueTorchCooldown = Math.max(0, blueTorchCooldown - dt);
+    }
+    if (coinTapTimer > 0) {
+      coinTapTimer = Math.max(0, coinTapTimer - dt);
+      if (coinTapTimer === 0) {
+        coinTapCount = 0;
+      }
+    }
+    if (rainbowCreeper) {
+      rainbowCreeper.life -= dt;
+      rainbowCreeper.x += rainbowCreeper.vx * dt;
+      if (rainbowCreeper.life <= 0) {
+        rainbowCreeper = null;
+      }
+      changed = true;
+    }
 
     var s = State.get();
     if (floatingApple) {
@@ -907,6 +1168,15 @@ window.HoriHori.Engine = (function () {
     nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     comboCount = 0;
     comboTimer = 0;
+    wallTapTimes = [];
+    blueTorchPhase = "normal";
+    blueTorchRemain = 0;
+    blueTorchCooldown = 0;
+    coinTapCount = 0;
+    coinTapTimer = 0;
+    lucky777TriggeredThisRun = false;
+    isMimicBlock = false;
+    rainbowCreeper = null;
     tntState = { active: false, hits: 0, autoAccum: 0 };
     var tntRange = State.getTntBlocksRange(State.get());
     blocksUntilTnt = randInt(tntRange.min, tntRange.max);
@@ -1034,6 +1304,17 @@ window.HoriHori.Engine = (function () {
     overflowState.active = false;
     comboCount = 0;
     comboTimer = 0;
+    wallTapTimes = [];
+    blueTorchPhase = "normal";
+    blueTorchRemain = 0;
+    blueTorchCooldown = 0;
+    coinTapCount = 0;
+    coinTapTimer = 0;
+    lucky777TriggeredThisRun = false;
+    nightBlocksCount = 0;
+    nightBlocksDate = "";
+    isMimicBlock = false;
+    rainbowCreeper = null;
     nextAppleTimer = randRange(DATA.APPLE_MIN_SEC, DATA.APPLE_MAX_SEC);
     nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     blocksUntilTnt = randInt(DATA.TNT_MIN_BLOCKS, DATA.TNT_MAX_BLOCKS);
@@ -1213,7 +1494,10 @@ window.HoriHori.Engine = (function () {
       tntState: tntState,
       floatingApple: floatingApple,
       feverSpeed: feverSpeed,
-      overflowState: overflowState
+      overflowState: overflowState,
+      blueTorchPhase: blueTorchPhase,
+      isMimic: isMimicBlock,
+      rainbowCreeper: rainbowCreeper
     });
     rafId = window.requestAnimationFrame(loop);
   }
@@ -1236,6 +1520,17 @@ window.HoriHori.Engine = (function () {
     overflowState.active = false;
     comboCount = 0;
     comboTimer = 0;
+    wallTapTimes = [];
+    blueTorchPhase = "normal";
+    blueTorchRemain = 0;
+    blueTorchCooldown = 0;
+    coinTapCount = 0;
+    coinTapTimer = 0;
+    lucky777TriggeredThisRun = s.depth >= 777;
+    nightBlocksCount = 0;
+    nightBlocksDate = "";
+    isMimicBlock = false;
+    rainbowCreeper = null;
 
     if (s.lastSavedAt > 0) {
       var elapsedSec = Math.floor((Date.now() - s.lastSavedAt) / 1000);
@@ -1301,6 +1596,26 @@ window.HoriHori.Engine = (function () {
     debugSpawnApple: debugSpawnApple,
     debugDiscoverTreasure: debugDiscoverTreasure,
     debugSpawnSilverfish: debugSpawnSilverfish,
-    debugFillPotion: debugFillPotion
+    debugFillPotion: debugFillPotion,
+    handleCoinIconTap: handleCoinIconTap,
+    getSecretsRuntime: function () {
+      return {
+        blueTorchPhase: blueTorchPhase,
+        blueTorchRemain: blueTorchRemain,
+        blueTorchCooldown: blueTorchCooldown,
+        isMimicBlock: isMimicBlock,
+        rainbowCreeper: rainbowCreeper
+      };
+    },
+    _setDebugHour: function (hr) {
+      debugHourOverride = hr;
+    },
+    _spawnMimicForTest: function () {
+      isMimicBlock = true;
+    },
+    _spawnRainbowCreeperForTest: function () {
+      spawnRainbowCreeper();
+      return rainbowCreeper;
+    }
   };
 })();

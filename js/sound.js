@@ -570,6 +570,88 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function playSecret() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    var notes = [587.33, 739.99, 880.0, 1174.66, 1479.98];
+    for (var i = 0; i < notes.length; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.055;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(notes[i], t);
+      softAttackGain(gain, 0.2, t, t + 0.22);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    }
+  }
+
+  function playCoinRain() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    for (var i = 0; i < 8; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.06;
+      var base = PENTATONIC[i % PENTATONIC.length] * 2;
+      osc.type = "square";
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.setValueAtTime(base * 1.25, t + 0.03);
+      softAttackGain(gain, 0.14, t, t + 0.09);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    }
+  }
+
+  function playJackpot() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    var melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
+    for (var i = 0; i < melody.length; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.065;
+      osc.type = i >= 6 ? "triangle" : "square";
+      osc.frequency.setValueAtTime(melody[i], t);
+      softAttackGain(gain, 0.18, t, t + 0.22);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    }
+  }
+
   return {
     unlock: unlock,
     setEnabled: setEnabled,
@@ -585,6 +667,9 @@ window.HoriHori.Sound = (function () {
     playPop: playPop,
     playPotion: playPotion,
     playOverflow: playOverflow,
+    playSecret: playSecret,
+    playCoinRain: playCoinRain,
+    playJackpot: playJackpot,
     _getScaleStep: function () { return coinScaleStep; }
   };
 })();

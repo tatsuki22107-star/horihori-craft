@@ -64,6 +64,9 @@ window.HoriHori.State = (function () {
       helpers: createDefaultHelpers(),
       enchants: [],
       treasures: [],
+      secrets: [],
+      coinRainUsedThisRun: false,
+      lastNightBonusDate: "",
       silverfish: [],
       prestige: {
         count: 0,
@@ -130,6 +133,16 @@ window.HoriHori.State = (function () {
     for (var i = 0; i < DATA.TREASURES.length; i++) {
       if (DATA.TREASURES[i].id === treasureId) {
         return DATA.TREASURES[i];
+      }
+    }
+    return null;
+  }
+
+  function getSecretDef(secretId) {
+    var list = DATA.SECRETS || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === secretId) {
+        return list[i];
       }
     }
     return null;
@@ -269,6 +282,21 @@ window.HoriHori.State = (function () {
     }
     merged.treasures = validTreasures;
     merged.hasUnreadTreasure = Boolean(merged.hasUnreadTreasure);
+
+    // secrets のサニタイズ
+    var validSecrets = [];
+    if (Array.isArray(merged.secrets)) {
+      for (var secIdx = 0; secIdx < merged.secrets.length; secIdx++) {
+        var secId = merged.secrets[secIdx];
+        if (getSecretDef(secId) && validSecrets.indexOf(secId) === -1) {
+          validSecrets.push(secId);
+        }
+      }
+    }
+    merged.secrets = validSecrets;
+    merged.coinRainUsedThisRun = Boolean(merged.coinRainUsedThisRun);
+    merged.lastNightBonusDate = typeof merged.lastNightBonusDate === "string" ? merged.lastNightBonusDate : "";
+
     syncUnlockedAbilities(merged);
 
     // silverfish のサニタイズ
@@ -1153,6 +1181,9 @@ window.HoriHori.State = (function () {
     next.prestigeUnlockedNotified = true;
     next.prestigeTutorialDone = true;
     next.treasures = Array.isArray(prev.treasures) ? prev.treasures.slice() : [];
+    next.secrets = Array.isArray(prev.secrets) ? prev.secrets.slice() : [];
+    next.coinRainUsedThisRun = false;
+    next.lastNightBonusDate = typeof prev.lastNightBonusDate === "string" ? prev.lastNightBonusDate : "";
     next.discoveredBiomes = Array.isArray(prev.discoveredBiomes) ? prev.discoveredBiomes.slice() : ["plains"];
     next.hasUnreadTreasure = prev.hasUnreadTreasure;
     next.unlockedAbilities = Array.isArray(prev.unlockedAbilities) ? prev.unlockedAbilities.slice() : createDefaultUnlockedAbilities();
@@ -1184,6 +1215,7 @@ window.HoriHori.State = (function () {
     getHelperSynergyBonus: getHelperSynergyBonus,
     getHelperDps: getHelperDps,
     getTreasureDef: getTreasureDef,
+    getSecretDef: getSecretDef,
     getTreasureBonusPercent: getTreasureBonusPercent,
     getTreasureMultiplier: getTreasureMultiplier,
     getTabletTierMultiplier: getTabletTierMultiplier,

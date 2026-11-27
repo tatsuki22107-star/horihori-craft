@@ -66,6 +66,7 @@ window.HoriHori.UI = (function () {
     els.miningArea = document.getElementById("mining-area");
     els.canvas = document.getElementById("game-canvas");
 
+    els.statCoinsBox = document.getElementById("stat-coins-box");
     els.iconCoin = document.getElementById("icon-coin");
     els.iconDepth = document.getElementById("icon-depth");
     els.iconPower = document.getElementById("icon-power");
@@ -927,9 +928,41 @@ window.HoriHori.UI = (function () {
     }
     frag.appendChild(grid);
 
+    var secretBox = createEl("div", "secret-memo-box");
+    var secretHeader = createEl("div", "secret-memo-header");
+    var secretTitleEl = createEl("div", "secret-memo-title");
+    var secretMasterEl = createEl("span", "secret-master-badge hidden");
+    secretHeader.appendChild(secretTitleEl);
+    secretHeader.appendChild(secretMasterEl);
+    secretBox.appendChild(secretHeader);
+
+    var secretGrid = createEl("div", "secret-memo-grid");
+    var secretRows = [];
+    var secDefs = DATA.SECRETS || [];
+    for (var sIdx = 0; sIdx < secDefs.length; sIdx++) {
+      var sd = secDefs[sIdx];
+      var sRow = createEl("div", "secret-memo-row");
+      var sIcon = createEl("div", "secret-memo-icon");
+      sIcon.textContent = sd.icon;
+      var sText = createEl("div", "secret-memo-text");
+      var sName = createEl("div", "secret-memo-name");
+      var sDesc = createEl("div", "secret-memo-desc");
+      sText.appendChild(sName);
+      sText.appendChild(sDesc);
+      sRow.appendChild(sIcon);
+      sRow.appendChild(sText);
+      secretGrid.appendChild(sRow);
+      secretRows.push({ def: sd, row: sRow, iconEl: sIcon, nameEl: sName, descEl: sDesc });
+    }
+    secretBox.appendChild(secretGrid);
+    frag.insertBefore(secretBox, frag.firstChild);
+
     els.panelZukan.innerHTML = "";
     els.panelZukan.appendChild(frag);
     domCache.zukan = {
+      secretTitleEl: secretTitleEl,
+      secretMasterEl: secretMasterEl,
+      secretRows: secretRows,
       summaryEl: summaryEl,
       milestones: milestones,
       filterBtns: filterBtns,
@@ -950,6 +983,26 @@ window.HoriHori.UI = (function () {
     var foundList = Array.isArray(s.treasures) ? s.treasures : [];
     var count = foundList.length;
     var bonusPct = State.getTreasureBonusPercent(s);
+
+    var foundSecrets = Array.isArray(s.secrets) ? s.secrets : [];
+    var secTotal = cache.secretRows.length;
+    var secCount = 0;
+    for (var srIdx = 0; srIdx < secTotal; srIdx++) {
+      var sItem = cache.secretRows[srIdx];
+      var sFound = foundSecrets.indexOf(sItem.def.id) !== -1;
+      if (sFound) {
+        secCount += 1;
+      }
+      sItem.row.classList.toggle("found", sFound);
+      sItem.iconEl.textContent = sFound ? sItem.def.icon : "❔";
+      sItem.nameEl.textContent = sFound ? (hira ? sItem.def.nameHira : sItem.def.nameKanji) : t.secretLockedName;
+      sItem.descEl.textContent = sFound
+        ? (hira ? sItem.def.descHira : sItem.def.descKanji)
+        : (hira ? sItem.def.hintHira : sItem.def.hintKanji);
+    }
+    cache.secretTitleEl.textContent = t.secretMemoTitle.replace("{found}", String(secCount)).replace("{total}", String(secTotal));
+    cache.secretMasterEl.textContent = t.secretMasterBadge;
+    cache.secretMasterEl.classList.toggle("hidden", secTotal === 0 || secCount < secTotal);
 
     cache.summaryEl.textContent = t.zukanSummary.replace("{count}", count).replace("{bonus}", bonusPct);
 
@@ -1520,11 +1573,32 @@ window.HoriHori.UI = (function () {
             }
           }, 500);
         }
+      } else if (ev.type === "secret_blue_torch_dark") {
+        showTutorialToast(t.toastBlueTorchDark, 3200);
+      } else if (ev.type === "secret_blue_torch") {
+        showTutorialToast(t.toastBlueTorchOn, 3600);
+      } else if (ev.type === "secret_coin_rain") {
+        showTutorialToast(t.toastCoinRain.replace("{coins}", Format.formatNumber((ev.payload && ev.payload.coins) || 0, hira)), 3600);
+      } else if (ev.type === "secret_lucky_777") {
+        showTutorialToast(t.toastLucky777.replace("{coins}", Format.formatNumber((ev.payload && ev.payload.coins) || 0, hira)), 4000);
+      } else if (ev.type === "secret_shooting_star") {
+        showTutorialToast(t.toastShootingStar, 4200);
+      } else if (ev.type === "secret_mimic_chest") {
+        showTutorialToast(t.toastMimicOpen.replace("{coins}", Format.formatNumber((ev.payload && ev.payload.coins) || 0, hira)), 3600);
+      } else if (ev.type === "secret_rainbow_creeper") {
+        var rStars = (ev.payload && ev.payload.stars) || 1;
+        var rCoins = (ev.payload && ev.payload.coins) || 0;
+        showTutorialToast(
+          t.toastRainbowCreeper.replace("{stars}", Format.formatNumber(rStars, hira)).replace("{coins}", Format.formatNumber(rCoins, hira)),
+          4200
+        );
       }
     }
   }
 
   function updateFeverUI(buffs, t, s) {
+    var secRt = Engine.getSecretsRuntime ? Engine.getSecretsRuntime() : {};
+    var hasBlue = (secRt.blueTorchRemain || 0) > 0;
     var hasGold = buffs.goldenRemain > 0;
     var hasEnch = buffs.enchantedRemain > 0;
     var hasOver = buffs.overchargeRemain > 0;
@@ -1532,7 +1606,7 @@ window.HoriHori.UI = (function () {
     els.miningArea.classList.toggle("fever-gold", hasGold && !hasEnch);
     els.miningArea.classList.toggle("fever-rainbow", hasEnch);
 
-    if (!hasGold && !hasEnch && !hasOver) {
+    if (!hasGold && !hasEnch && !hasOver && !hasBlue) {
       els.feverBar.classList.add("hidden");
       return;
     }
@@ -1572,6 +1646,17 @@ window.HoriHori.UI = (function () {
       } else {
         labelText = overStr;
         fillPct = (buffs.overchargeRemain / (DATA.POTION_OVERCHARGE_SEC || 10)) * 100;
+      }
+    }
+
+    if (hasBlue) {
+      var bSecStr = secRt.blueTorchRemain.toFixed(1);
+      var blueStr = t.blueTorchLabel.replace("{sec}", bSecStr);
+      if (labelText) {
+        labelText += " / 🕯️おたから×2:" + bSecStr + "s";
+      } else {
+        labelText = blueStr;
+        fillPct = (secRt.blueTorchRemain / (DATA.BLUE_TORCH_SEC || 15)) * 100;
       }
     }
 
@@ -1753,6 +1838,7 @@ window.HoriHori.UI = (function () {
     // ブロック名＆HPバー
     var blockDef = State.getBlockForDepth(s.depth);
     var maxHp = State.getBlockMaxHp(s.depth, s);
+    var secRuntime = Engine.getSecretsRuntime ? Engine.getSecretsRuntime() : {};
 
     if (isSealed) {
       els.blockName.textContent = t.sealedBedrockName;
@@ -1767,7 +1853,7 @@ window.HoriHori.UI = (function () {
       els.hpBarText.textContent = "TNT " + tnt.hits + " / " + DATA.TNT_HITS_NEEDED;
     } else {
       var ratio = Math.max(0, Math.min(100, (s.currentBlockHp / maxHp) * 100));
-      els.blockName.textContent = hira ? blockDef.nameHira : blockDef.nameKanji;
+      els.blockName.textContent = secRuntime.isMimicBlock ? t.mimicBlockName : (hira ? blockDef.nameHira : blockDef.nameKanji);
       els.hpBarFill.style.width = ratio.toFixed(1) + "%";
       if (ratio <= 25) {
         els.hpBarFill.classList.add("low");
@@ -1967,6 +2053,18 @@ window.HoriHori.UI = (function () {
       var y = e.clientY - rect.top;
       Engine.handleTap(x, y);
     }, { passive: false });
+
+    if (els.statCoinsBox) {
+      els.statCoinsBox.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        if (Engine.handleCoinIconTap) {
+          Engine.handleCoinIconTap();
+        }
+      });
+    }
 
     els.btnOpenMap.addEventListener("click", function () {
       mapOpen = true;

@@ -15,6 +15,7 @@ window.HoriHori.Render = (function () {
   var PARTICLE_POOL_SIZE = 80;
   var TEXT_POOL_SIZE = 32;
   var COIN_POOL_SIZE = 16;
+  var COIN_RAIN_POOL_SIZE = 50;
   var MAX_AMBIENT = 24;
   var BASE_MAX_HELPERS = 180;
 
@@ -24,6 +25,7 @@ window.HoriHori.Render = (function () {
   var textCursor = 0;
   var coinPool = new Array(COIN_POOL_SIZE);
   var coinCursor = 0;
+  var coinRainPool = new Array(COIN_RAIN_POOL_SIZE);
   var ambientParticles = new Array(MAX_AMBIENT);
 
   var shakeTimer = 0;
@@ -32,6 +34,11 @@ window.HoriHori.Render = (function () {
   var flashTimer = 0;
   var explosionFlashTimer = 0;
   var bigBangCrackTimer = 0;
+  var lucky777Timer = 0;
+  var shootingStarTimer = 0;
+  var shootingStarX = 0;
+  var shootingStarY = 0;
+  var mimicOpenTimer = 0;
   var scrollOffset = 0;
   var animClock = 0;
 
@@ -57,6 +64,9 @@ window.HoriHori.Render = (function () {
     }
     for (i = 0; i < COIN_POOL_SIZE; i++) {
       coinPool[i] = { active: false, x: 0, y: 0, vx: 0, vy: 0, bonusText: "", life: 0, maxLife: 1 };
+    }
+    for (i = 0; i < COIN_RAIN_POOL_SIZE; i++) {
+      coinRainPool[i] = { active: false, x: 0, y: 0, vx: 0, vy: 0, size: 18, life: 0, maxLife: 1 };
     }
   }
 
@@ -385,6 +395,56 @@ window.HoriHori.Render = (function () {
     triggerOverflowExplosion();
   }
 
+  function getWallWidth() {
+    return Math.max(36, Math.min(60, (width * 0.135) | 0));
+  }
+
+  function triggerCoinRain() {
+    for (var i = 0; i < COIN_RAIN_POOL_SIZE; i++) {
+      var c = coinRainPool[i];
+      var life = 1.7 + Math.random() * 0.6;
+      c.active = true;
+      c.x = 10 + Math.random() * Math.max(40, width - 30);
+      c.y = -20 - Math.random() * 140;
+      c.vx = (Math.random() - 0.5) * 36;
+      c.vy = 160 + Math.random() * 130;
+      c.size = 16 + (i % 3) * 3;
+      c.life = life;
+      c.maxLife = life;
+    }
+    spawnParticles(width * 0.5, 28, ["#ffe047", "#fff59e", "#ffb820"], 20, 1.3);
+  }
+
+  function triggerLucky777() {
+    lucky777Timer = 2.8;
+    shakeTimer = 0.3;
+    triggerRainbowConfetti();
+    spawnParticles(width * 0.25, height * 0.25, ["#ffe047", "#ff4d6d", "#ffffff"], 22, 1.5);
+    spawnParticles(width * 0.75, height * 0.25, ["#42f5e6", "#ffe047", "#ffffff"], 22, 1.5);
+  }
+
+  function triggerShootingStar() {
+    shootingStarTimer = 1.6;
+    shootingStarX = width + 20;
+    shootingStarY = Math.max(20, (height * 0.14) | 0);
+  }
+
+  function triggerMimicOpen() {
+    mimicOpenTimer = 0.65;
+    var layout = getBlockLayout();
+    var cx = layout.x + layout.size * 0.5;
+    var cy = layout.y + layout.size * 0.5;
+    spawnParticles(cx, cy, ["#ffd230", "#fff59e", "#42f5e6", "#ffffff"], 30, 1.6);
+  }
+
+  function triggerRainbowCatch(x, y, labelText) {
+    triggerRainbowConfetti();
+    spawnParticles(x, y, ["#ff4d6d", "#ffe047", "#48e662", "#42f5e6", "#e066ff", "#ffffff"], 28, 1.6);
+    if (labelText) {
+      spawnFloatingText(x, y - 12, labelText, "#ff8cff", true);
+    }
+  }
+
   function updateFpsSafety(dt) {
     if (dt <= 0.001) {
       return;
@@ -427,6 +487,17 @@ window.HoriHori.Render = (function () {
     }
     if (bigBangCrackTimer > 0) {
       bigBangCrackTimer = Math.max(0, bigBangCrackTimer - dt);
+    }
+    if (lucky777Timer > 0) {
+      lucky777Timer = Math.max(0, lucky777Timer - dt);
+    }
+    if (mimicOpenTimer > 0) {
+      mimicOpenTimer = Math.max(0, mimicOpenTimer - dt);
+    }
+    if (shootingStarTimer > 0) {
+      shootingStarTimer = Math.max(0, shootingStarTimer - dt);
+      shootingStarX -= (width + 60) * 0.72 * dt;
+      shootingStarY += 72 * dt;
     }
     if (helperParticleCooldown > 0) {
       helperParticleCooldown = Math.max(0, helperParticleCooldown - dt);
@@ -513,6 +584,21 @@ window.HoriHori.Render = (function () {
       fc.y = Math.max(minCoinY, fc.y + fc.vy * dt);
       fc.vy *= 0.97;
     }
+
+    for (i = 0; i < COIN_RAIN_POOL_SIZE; i++) {
+      var cr = coinRainPool[i];
+      if (!cr.active) {
+        continue;
+      }
+      cr.life -= dt;
+      if (cr.life <= 0) {
+        cr.active = false;
+        continue;
+      }
+      cr.x += cr.vx * dt;
+      cr.y += cr.vy * dt;
+      cr.vy += 120 * dt;
+    }
   }
 
   function getAmbientStyle(biomeId) {
@@ -561,8 +647,8 @@ window.HoriHori.Render = (function () {
     ctx.globalAlpha = 1;
   }
 
-  function drawShaftWalls(biomeDef, layout, worldDepth) {
-    var wallW = Math.max(36, Math.min(60, (width * 0.135) | 0));
+  function drawShaftWalls(biomeDef, layout, worldDepth, torchMode) {
+    var wallW = getWallWidth();
     var wallBlockId = (biomeDef.blocks && biomeDef.blocks[0]) || "stone";
     var wallSpriteId = (DATA.BLOCKS[wallBlockId] && DATA.BLOCKS[wallBlockId].spriteId) || "stone";
     var wallCanvas = Sprites.getSpriteCanvas(wallSpriteId);
@@ -597,7 +683,9 @@ window.HoriHori.Render = (function () {
     ctx.fillRect((width - wallW) | 0, 0, 3, height);
 
     // たいまつ＆10mごとの深さ看板
-    var torchCanvas = Sprites.getSpriteCanvas("torch");
+    var isDarkTorch = torchMode === "dark";
+    var isBlueTorch = torchMode === "blue";
+    var torchCanvas = Sprites.getSpriteCanvas(isBlueTorch ? "soul_torch" : "torch");
     var minD = Math.max(0, Math.floor(worldDepth - 3));
     var maxD = Math.ceil(worldDepth + 5);
     for (var d = minD; d <= maxD; d++) {
@@ -610,12 +698,17 @@ window.HoriHori.Render = (function () {
         var onLeft = (d % 6 === 1);
         var tx = onLeft ? ((wallW - 18) | 0) : ((width - wallW - 6) | 0);
         var ty = (sy + 12) | 0;
-        var flicker = 0.14 + 0.06 * Math.sin(animClock * 9 + d);
-        ctx.globalAlpha = flicker;
-        ctx.fillStyle = "#ffae38";
-        ctx.fillRect((tx - 8) | 0, (ty - 8) | 0, 40, 40);
-        ctx.globalAlpha = 1;
-        ctx.drawImage(torchCanvas, tx, ty, 24, 24);
+        if (!isDarkTorch) {
+          var flicker = (isBlueTorch ? 0.22 : 0.14) + 0.06 * Math.sin(animClock * 9 + d);
+          ctx.globalAlpha = flicker;
+          ctx.fillStyle = isBlueTorch ? "#42f5e6" : "#ffae38";
+          ctx.fillRect((tx - 8) | 0, (ty - 8) | 0, 40, 40);
+          ctx.globalAlpha = 1;
+          ctx.drawImage(torchCanvas, tx, ty, 24, 24);
+        } else {
+          ctx.fillStyle = "#5c3f26";
+          ctx.fillRect((tx + 10) | 0, (ty + 9) | 0, 4, 14);
+        }
       }
 
       if (d > 0 && d % 10 === 0) {
@@ -992,6 +1085,9 @@ window.HoriHori.Render = (function () {
     var tntState = extras && extras.tntState;
     var floatingApple = extras && extras.floatingApple;
     var ov = extras && extras.overflowState;
+    var blueTorchPhase = (extras && extras.blueTorchPhase) || "normal";
+    var isMimic = Boolean(extras && extras.isMimic);
+    var rainbowCreeper = extras && extras.rainbowCreeper;
     var isOvActive = Boolean(ov && ov.active);
     var isOvGlitch = isOvActive && ov.elapsed < 0.45;
     var isOvShattered = isOvActive && ov.elapsed >= 0.45;
@@ -1026,7 +1122,7 @@ window.HoriHori.Render = (function () {
       }
       ctx.globalAlpha = 1;
     } else {
-      var wallW = drawShaftWalls(biomeDef, layout, worldDepth);
+      var wallW = drawShaftWalls(biomeDef, layout, worldDepth, blueTorchPhase);
 
       // 1. 足元の地層スタック（次の2段分のブロック）
       for (var k = 2; k >= 1; k--) {
@@ -1052,7 +1148,7 @@ window.HoriHori.Render = (function () {
       var bh = (layout.size - squashPx) | 0;
 
       var isSealed = State.isSealedBedrock ? State.isSealedBedrock(state) : false;
-      var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : blockDef.spriteId);
+      var spriteId = isSealed ? "sealed_bedrock" : ((tntState && tntState.active) ? "tnt" : (isMimic ? "mimic_chest" : blockDef.spriteId));
       var blockCanvas = Sprites.getSpriteCanvas(spriteId);
       if (blockCanvas) {
         ctx.drawImage(blockCanvas, bx, by, bw, bh);
@@ -1064,8 +1160,8 @@ window.HoriHori.Render = (function () {
         ctx.lineWidth = 4;
         ctx.strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
       } else {
-        ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : "#14100d";
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = (tntState && tntState.active) ? "#ffcf33" : (isMimic ? "#ffd230" : "#14100d");
+        ctx.lineWidth = isMimic ? 4 : 3;
         ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
       }
 
@@ -1125,6 +1221,41 @@ window.HoriHori.Render = (function () {
           }
         }
       }
+
+      // 4.7 にじいろクリーパー散歩
+      if (rainbowCreeper) {
+        var rcColors = ["#ff4d6d", "#ffe047", "#48e662", "#42f5e6", "#e066ff"];
+        var rcCol = rcColors[Math.floor(animClock * 12) % rcColors.length];
+        var rcx = (rainbowCreeper.x - 18) | 0;
+        var rcy = (rainbowCreeper.y - 18 + Math.abs(Math.sin(animClock * 12)) * -4) | 0;
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = rcCol;
+        ctx.fillRect(rcx - 4, rcy - 4, 44, 44);
+        ctx.globalAlpha = 1;
+        var rcCanvas = rainbowCreeper.vx >= 0
+          ? Sprites.getSpriteCanvas("rainbow_creeper")
+          : Sprites.getFlippedSpriteCanvas("rainbow_creeper");
+        if (rcCanvas) {
+          ctx.drawImage(rcCanvas, rcx, rcy, 36, 36);
+        }
+      }
+    }
+
+    // 4.9 あおい たいまつ暗転＆蒼光オーバーレイ
+    if (blueTorchPhase === "dark") {
+      var lx = layout.x | 0;
+      var ly = (layout.y + scrollPx) | 0;
+      var ls = layout.size | 0;
+      ctx.fillStyle = "rgba(4, 6, 14, 0.88)";
+      ctx.fillRect(0, 0, width, Math.max(0, ly));
+      ctx.fillRect(0, ly, Math.max(0, lx), ls);
+      ctx.fillRect(lx + ls, ly, Math.max(0, width - (lx + ls)), ls);
+      ctx.fillRect(0, ly + ls, width, Math.max(0, height - (ly + ls)));
+      ctx.fillStyle = "rgba(8, 12, 24, 0.34)";
+      ctx.fillRect(lx, ly, ls, ls);
+    } else if (blueTorchPhase === "blue") {
+      ctx.fillStyle = "rgba(66, 245, 230, 0.08)";
+      ctx.fillRect(0, 0, width, height);
     }
 
     // 5. 金のリンゴ／エンチャント金のリンゴ
@@ -1183,6 +1314,47 @@ window.HoriHori.Render = (function () {
     }
     ctx.globalAlpha = 1;
 
+    // 7.5 隠し演出：コインの雨・流れ星・ラッキー777バナー
+    for (i = 0; i < COIN_RAIN_POOL_SIZE; i++) {
+      var cr = coinRainPool[i];
+      if (!cr.active) {
+        continue;
+      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, cr.life / 0.45));
+      if (coinCanvas) {
+        ctx.drawImage(coinCanvas, cr.x | 0, cr.y | 0, cr.size, cr.size);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    if (shootingStarTimer > 0) {
+      var sx0 = shootingStarX | 0;
+      var sy0 = shootingStarY | 0;
+      for (var st = 5; st >= 0; st--) {
+        ctx.globalAlpha = 0.14 * (6 - st);
+        ctx.fillStyle = st % 2 === 0 ? "#fff59e" : "#42f5e6";
+        var sSize = st === 0 ? 8 : 5;
+        ctx.fillRect((sx0 + st * 12) | 0, (sy0 - st * 4) | 0, sSize, sSize);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (lucky777Timer > 0) {
+      var bw7 = Math.min(width - 28, 220) | 0;
+      var bx7 = ((width - bw7) * 0.5) | 0;
+      var by7 = 22;
+      var blink7 = Math.floor(animClock * 10) % 2 === 0;
+      ctx.fillStyle = "#1c1026";
+      ctx.fillRect(bx7, by7, bw7, 38);
+      ctx.strokeStyle = blink7 ? "#ffe047" : "#ff4d6d";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx7, by7, bw7, 38);
+      ctx.font = "900 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = blink7 ? "#ffe047" : "#ffffff";
+      ctx.fillText("🎰  7 - 7 - 7  🎰", (width * 0.5) | 0, by7 + 27);
+    }
+
     // 8. 浮遊ダメージ・イベント文字
     for (i = 0; i < TEXT_POOL_SIZE; i++) {
       var ft = textPool[i];
@@ -1240,6 +1412,7 @@ window.HoriHori.Render = (function () {
     init: init,
     resize: resize,
     getSize: getSize,
+    getWallWidth: getWallWidth,
     getBlockCenter: getBlockCenter,
     triggerHit: triggerHit,
     triggerBreak: triggerBreak,
@@ -1247,6 +1420,11 @@ window.HoriHori.Render = (function () {
     triggerExplosion: triggerExplosion,
     triggerOverflowExplosion: triggerOverflowExplosion,
     triggerBigBangCrack: triggerBigBangCrack,
+    triggerCoinRain: triggerCoinRain,
+    triggerLucky777: triggerLucky777,
+    triggerShootingStar: triggerShootingStar,
+    triggerMimicOpen: triggerMimicOpen,
+    triggerRainbowCatch: triggerRainbowCatch,
     triggerAppleCatch: triggerAppleCatch,
     triggerRainbowConfetti: triggerRainbowConfetti,
     triggerDepthScroll: triggerDepthScroll,
