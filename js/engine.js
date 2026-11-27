@@ -105,14 +105,14 @@ window.HoriHori.Engine = (function () {
     var inFever = Boolean(context && context.inFever);
     var hasPrestige = Boolean(s.prestige && (s.prestige.count > 0 || s.prestige.totalStars > 0));
     var dropChance = viaTnt
-      ? Math.min(0.60, 0.22 + State.getTreasureDropChance(s))
+      ? Math.min(0.12, 0.04 + State.getTreasureDropChance(s))
       : State.getTreasureDropChance(s);
 
     var shouldDrop = false;
-    if (!viaTnt && s.treasures.length === 0 && s.depth >= 12) {
+    if (!viaTnt && s.treasures.length === 0 && s.depth >= 25) {
       shouldDrop = true;
-    } else if (!viaTnt && s.treasures.length === 0 && s.depth >= 8) {
-      shouldDrop = Math.random() < 0.25;
+    } else if (!viaTnt && s.treasures.length === 0 && s.depth >= 15) {
+      shouldDrop = Math.random() < 0.15;
     } else {
       shouldDrop = Math.random() < dropChance;
     }
@@ -130,7 +130,7 @@ window.HoriHori.Engine = (function () {
         continue;
       }
       var trBiome = State.getBiomeById(tr.biomeId);
-      if (trBiome.minDepth > currentBiome.minDepth) {
+      if (trBiome.minDepth > currentBiome.minDepth || s.depth < trBiome.minDepth) {
         continue;
       }
       if (tr.condition === "tnt" && !viaTnt) {
@@ -223,7 +223,7 @@ window.HoriHori.Engine = (function () {
     }
   }
 
-  function awardBlockBreak(s, blockDef, playFx, allowTntCountdown) {
+  function awardBlockBreak(s, blockDef, playFx, allowTntCountdown, allowTreasureRoll) {
     var baseFinal = State.getFinalBreakReward(s.depth, s, activeBuffs);
     var isLucky = Math.random() < State.getLuckyChance(s);
     var breakReward = isLucky ? Math.round(baseFinal * State.getLuckyMultiplier(s)) : baseFinal;
@@ -241,10 +241,13 @@ window.HoriHori.Engine = (function () {
     }
 
     checkBiomeDiscovery(s);
-    rollTreasureDrop(s, {
-      viaTnt: false,
-      inFever: activeBuffs.goldenRemain > 0 || activeBuffs.enchantedRemain > 0
-    });
+    var droppedTreasure = null;
+    if (allowTreasureRoll !== false) {
+      droppedTreasure = rollTreasureDrop(s, {
+        viaTnt: false,
+        inFever: activeBuffs.goldenRemain > 0 || activeBuffs.enchantedRemain > 0
+      });
+    }
 
     if (playFx) {
       var bonusStr = Format.formatNumber(breakReward, s.settings.hiraganaMode);
@@ -282,7 +285,7 @@ window.HoriHori.Engine = (function () {
       s.tutorialStep = 2;
       eventName = "tutorial_step2";
     }
-    return { uiEvent: eventName, reward: breakReward };
+    return { uiEvent: eventName, reward: breakReward, treasure: droppedTreasure };
   }
 
   function explodeTnt(s) {
@@ -295,7 +298,7 @@ window.HoriHori.Engine = (function () {
         break;
       }
       var blockDef = State.getBlockForDepth(s.depth);
-      var res = awardBlockBreak(s, blockDef, false, false);
+      var res = awardBlockBreak(s, blockDef, false, false, false);
       totalTntCoins += res.reward;
       if (res.uiEvent) {
         lastUiEvent = res.uiEvent;
@@ -557,6 +560,7 @@ window.HoriHori.Engine = (function () {
 
     var breaksThisFrame = 0;
     var brokeAny = false;
+    var treasureDroppedThisFrame = false;
     var lastEvent = null;
 
     while (damageBudget > 0 && breaksThisFrame < DATA.MAX_BREAKS_PER_FRAME && !tntState.active) {
@@ -567,7 +571,10 @@ window.HoriHori.Engine = (function () {
 
         var blockDef = State.getBlockForDepth(s.depth);
         var isVisualBreak = breaksThisFrame === 1;
-        var res = awardBlockBreak(s, blockDef, isVisualBreak, true);
+        var res = awardBlockBreak(s, blockDef, isVisualBreak, true, !treasureDroppedThisFrame);
+        if (res.treasure) {
+          treasureDroppedThisFrame = true;
+        }
         if (res.uiEvent) {
           lastEvent = res.uiEvent;
         }
@@ -737,6 +744,8 @@ window.HoriHori.Engine = (function () {
 
   function doPrestige() {
     Sound.unlock();
+    debugState.autoTap = false;
+    debugState.autoTapAccum = 0;
     var s = State.get();
     var gained = State.calcPendingNetherStars(s);
     if (gained <= 0) {

@@ -711,6 +711,30 @@ window.HoriHori.Sprites = (function () {
       palette: { M: "#ff47d1", H: "#ffffff", S: "#42f5e6" },
       grid: PICKAXE_GRID
     },
+    pickaxe_18: {
+      palette: { M: "#eab308", H: "#fef9c3", S: "#1e3a8a" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_19: {
+      palette: { M: "#f8fafc", H: "#38bdf8", S: "#334155" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_20: {
+      palette: { M: "#10b981", H: "#fef08a", S: "#064e3b" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_21: {
+      palette: { M: "#ef4444", H: "#c084fc", S: "#18181b" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_22: {
+      palette: { M: "#6366f1", H: "#f0abfc", S: "#090d24" },
+      grid: PICKAXE_GRID
+    },
+    pickaxe_23: {
+      palette: { M: "#ff52d9", H: "#ffffff", S: "#ffd230" },
+      grid: PICKAXE_GRID
+    },
 
     // UIアイコン
     coin: {
@@ -1297,6 +1321,132 @@ window.HoriHori.Sprites = (function () {
         ".oooooooooooooo.",
         "................",
         "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_starforge: {
+      palette: { o: "#24110b", d: "#5c2b1c", m: "#a8532a", f: "#ff781f", y: "#ffe047", w: "#ffffff" },
+      grid: [
+        "................",
+        "......yyyy......",
+        ".....ywwwwy.....",
+        "...oooffffooo...",
+        "..oddddddddddo..",
+        "..odmmffffmmdo..",
+        "..odmfwwwwfmdo..",
+        "...ooddddddoo...",
+        "....ooddddoo....",
+        "...odmmmmmmdo...",
+        "..oddddddddddo..",
+        "..oooooooooooo..",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_worldtree: {
+      palette: { o: "#132914", g: "#38c958", h: "#a8ff9e", b: "#784923", d: "#4f2c12", c: "#42f5e6" },
+      grid: [
+        "................",
+        "....oooooooo....",
+        "...oghhgghhgo...",
+        "..oghhgcchhhgo..",
+        "..ogggcbbcgggo..",
+        "...oggbbbbggo...",
+        "....oobbbboo....",
+        "......obbbo.....",
+        "......obbbo.....",
+        ".....obbdbo.....",
+        "....obbddbbbo...",
+        "...obdd..ddbo...",
+        "...ooo....ooo...",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_stargiant: {
+      palette: { o: "#121636", s: "#3b4c9e", h: "#9beeff", c: "#42f5e6", y: "#ffd230", d: "#21295c" },
+      grid: [
+        "................",
+        "....oooooooo....",
+        "...osssssssso...",
+        "...osyysosyys...",
+        "...osssssssso...",
+        "..oosssccsssoo..",
+        ".osssscwwcsssso.",
+        ".ossssccccsssso.",
+        ".ossddssssddssso",
+        ".osso.ossso.osso",
+        ".ooo..ossso..ooo",
+        "......odddo.....",
+        ".....oddooodo...",
+        ".....ooo..ooo...",
+        "................",
+        "................"
+      ]
+    },
+    helper_dimdragon: {
+      palette: { o: "#140826", p: "#9333ea", c: "#38bdf8", h: "#f0abfc", w: "#ffffff", d: "#4c1d95" },
+      grid: [
+        "................",
+        ".oo..........oo.",
+        "oppo..oooo..oppo",
+        "ocppodddddopppco",
+        "odddocwwwwcodddo",
+        ".ooo.oddddo.ooo.",
+        "....ooddddoo....",
+        "..ooppppppppoo..",
+        ".oppccccccccppo.",
+        ".oddddddddddddo.",
+        "..ooo.oddo.ooo..",
+        "......oddo......",
+        ".....odddo......",
+        "......ooo.......",
+        "................",
+        "................"
+      ]
+    },
+    helper_cosmicguard: {
+      palette: { o: "#0a1026", b: "#1d4ed8", c: "#67e8f9", y: "#fde047", w: "#ffffff", p: "#a855f7" },
+      grid: [
+        ".......yy.......",
+        "......ywwy......",
+        "....oooooooo....",
+        "...obbbccbbbo...",
+        "..obccwwwwccbo..",
+        "..obbbccccbbbo..",
+        ".ooppppppppppoo.",
+        ".obbbbbbbbbbbbo.",
+        ".obbbyyyyyybbbo.",
+        "..obbbbbbbbbbo..",
+        "...oobbbbbboo...",
+        "....oobbbboo....",
+        "......oooo......",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    helper_alldigger: {
+      palette: { o: "#1a0a14", r: "#e11d48", y: "#ffe047", h: "#ffffff", p: "#c084fc", d: "#59112c" },
+      grid: [
+        "................",
+        "..oooooooooooo..",
+        ".oyyrrrrrrrrryo.",
+        ".oyhrrrrrrrryho.",
+        "..oorrwwwwrroo..",
+        "...orwwhhwwro...",
+        "...oppwwwwppo...",
+        "....oppppppo....",
+        "....oddddddo....",
+        ".....oddddo.....",
+        "......oddo......",
+        "......oyyo......",
+        ".......yy.......",
+        ".......hh.......",
         "................",
         "................"
       ]

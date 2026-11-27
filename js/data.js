@@ -37,7 +37,7 @@ window.HoriHori.DATA = {
   GOLDEN_APPLE_MULT: 2,
   ENCHANTED_APPLE_SEC: 3,
   ENCHANTED_APPLE_CLICK_MULT: 10,
-  TREASURE_DROP_CHANCE: 0.035,
+  TREASURE_DROP_CHANCE: 0.006,
   TREASURE_BONUS_PER_ITEM: 0.10,
 
   // Phase 5 なかまシナジー・シルバーフィッシュ・ポーション定数
@@ -49,7 +49,10 @@ window.HoriHori.DATA = {
     { a: "command", b: "nethergate", minCount: 15, aToB: 0.015, bToA: 0.03 },
     { a: "warden", b: "endership", minCount: 15, aToB: 0.015, bToA: 0.03 },
     { a: "sunmine", b: "galaxydrill", minCount: 15, aToB: 0.015, bToA: 0.03 },
-    { a: "blackholevac", b: "spacetime", minCount: 15, aToB: 0.015, bToA: 0.03 }
+    { a: "blackholevac", b: "spacetime", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "creatorhand", b: "starforge", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "worldtree", b: "stargiant", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "dimdragon", b: "cosmicguard", minCount: 15, aToB: 0.015, bToA: 0.03 }
   ],
   SILVERFISH_MIN_DEPTH: 100,
   SILVERFISH_MAX_COUNT: 5,
@@ -417,12 +420,12 @@ window.HoriHori.DATA = {
       id: "treasureRate",
       nameHira: "おたから センサー",
       nameKanji: "お宝センサー",
-      descHira: "おたからはっけん +0.3%",
-      descKanji: "お宝発見率 +0.3%",
+      descHira: "おたからはっけん +0.05%",
+      descKanji: "お宝発見率 +0.05%",
       baseCost: 400,
       costGrowth: 1.42,
       maxLevel: 50,
-      ratePerLevel: 0.003,
+      ratePerLevel: 0.0005,
       unlockDepth: 100,
       spriteId: "ability_treasure_rate"
     },
@@ -539,9 +542,15 @@ window.HoriHori.DATA = {
     { id: "timemachine", level: 12, nameHira: "タイムマシンのつるはし", nameKanji: "タイムマシンのツルハシ", multiplier: 3500000, cost: 1e33, phase: 2, spriteId: "pickaxe_12" },
     { id: "dimbreaker", level: 13, nameHira: "じげんブレイカー", nameKanji: "次元ブレイカー", multiplier: 20000000, cost: 5e42, phase: 2, spriteId: "pickaxe_13" },
     { id: "creator", level: 14, nameHira: "そうぞうしんのつるはし", nameKanji: "創造神のツルハシ", multiplier: 150000000, cost: 1e50, phase: 2, spriteId: "pickaxe_14" },
-    { id: "infinity", level: 15, nameHira: "インフィニティのつるはし", nameKanji: "インフィニティのツルハシ", multiplier: 1200000000, cost: 5e57, phase: 2, spriteId: "pickaxe_15" },
-    { id: "omega", level: 16, nameHira: "オメガのつるはし", nameKanji: "オメガのツルハシ", multiplier: 10000000000, cost: 1e66, phase: 2, spriteId: "pickaxe_16" },
-    { id: "muryotaisu", level: 17, nameHira: "むりょうたいすうのつるはし", nameKanji: "無量大数のツルハシ", multiplier: 100000000000, cost: 1e68, phase: 2, spriteId: "pickaxe_17" }
+    { id: "infinity", level: 15, nameHira: "インフィニティのつるはし", nameKanji: "インフィニティのツルハシ", multiplier: 1200000000, cost: 5e53, phase: 2, spriteId: "pickaxe_15" },
+    { id: "omega", level: 16, nameHira: "オメガのつるはし", nameKanji: "オメガのツルハシ", multiplier: 10000000000, cost: 5e55, phase: 2, spriteId: "pickaxe_16" },
+    { id: "astral", level: 17, nameHira: "アストラルのつるはし", nameKanji: "アストラルのツルハシ", multiplier: 80000000000, cost: 5e57, phase: 2, spriteId: "pickaxe_17" },
+    { id: "zeus", level: 18, nameHira: "ゼウスのつるはし", nameKanji: "ゼウスのツルハシ", multiplier: 800000000000, cost: 5e59, phase: 2, spriteId: "pickaxe_18" },
+    { id: "origin", level: 19, nameHira: "オリジンのつるはし", nameKanji: "オリジンのツルハシ", multiplier: 6000000000000, cost: 5e61, phase: 2, spriteId: "pickaxe_19" },
+    { id: "eternal", level: 20, nameHira: "エターナルのつるはし", nameKanji: "エターナルのツルハシ", multiplier: 50000000000000, cost: 5e63, phase: 2, spriteId: "pickaxe_20" },
+    { id: "chaosbreaker", level: 21, nameHira: "カオスブレイカー", nameKanji: "カオスブレイカー", multiplier: 400000000000000, cost: 5e65, phase: 2, spriteId: "pickaxe_21" },
+    { id: "universe", level: 22, nameHira: "ユニバースのつるはし", nameKanji: "ユニバースのツルハシ", multiplier: 3000000000000000, cost: 5e67, phase: 2, spriteId: "pickaxe_22" },
+    { id: "muryotaisu", level: 23, nameHira: "むりょうたいすうのつるはし", nameKanji: "無量大数のツルハシ", multiplier: 10000000000000000, cost: 1e68, phase: 2, spriteId: "pickaxe_23" }
   ],
 
   HELPERS: [
@@ -562,7 +571,13 @@ window.HoriHori.DATA = {
     { id: "blackholevac", nameHira: "ブラックホールきゅういんき", nameKanji: "ブラックホール吸引機", baseCost: 5e28, baseDps: 3.5e14, spriteId: "helper_blackholevac" },
     { id: "spacetime", nameHira: "じくうゆがみマシン", nameKanji: "時空歪みマシン", baseCost: 1e34, baseDps: 1e16, spriteId: "helper_spacetime" },
     { id: "creatorhand", nameHira: "そうぞうしんのて", nameKanji: "創造神の手", baseCost: 5e42, baseDps: 4e17, spriteId: "helper_creatorhand" },
-    { id: "infinitegen", nameHira: "むげんブロックせいぞうき", nameKanji: "無限ブロック製造機", baseCost: 1e58, baseDps: 2e19, spriteId: "helper_infinitegen" }
+    { id: "starforge", nameHira: "ほしのかじば", nameKanji: "星の鍛冶場", baseCost: 5e46, baseDps: 4e18, spriteId: "helper_starforge" },
+    { id: "worldtree", nameHira: "せいかいじゅ", nameKanji: "世界樹", baseCost: 5e50, baseDps: 6e19, spriteId: "helper_worldtree" },
+    { id: "stargiant", nameHira: "ほしくずのきょじん", nameKanji: "星屑の巨人", baseCost: 5e54, baseDps: 9e20, spriteId: "helper_stargiant" },
+    { id: "dimdragon", nameHira: "じげんりゅう", nameKanji: "次元龍", baseCost: 5e58, baseDps: 1.5e22, spriteId: "helper_dimdragon" },
+    { id: "cosmicguard", nameHira: "うちゅうのまもりがみ", nameKanji: "宇宙の守り神", baseCost: 5e62, baseDps: 2.5e23, spriteId: "helper_cosmicguard" },
+    { id: "alldigger", nameHira: "すべてをほるもの", nameKanji: "全てを掘る者", baseCost: 5e65, baseDps: 4e24, spriteId: "helper_alldigger" },
+    { id: "infinitegen", nameHira: "むげんブロックせいぞうき", nameKanji: "無限ブロック製造機", baseCost: 1e68, baseDps: 8e25, spriteId: "helper_infinitegen" }
   ],
 
   ENCHANTS: [
@@ -830,8 +845,8 @@ window.HoriHori.DATA = {
       requires: ["offline_dx"],
       nameHira: "おたから はっけんしゃ",
       nameKanji: "お宝発見率UP",
-      descHira: "おたから+1.5%/Lv ＆ コイン +25%/Lv！",
-      descKanji: "お宝発見率+1.5%/Lv & コイン+25%/Lv！",
+      descHira: "おたから+0.1%/Lv ＆ コイン +25%/Lv！",
+      descKanji: "お宝発見率+0.1%/Lv & コイン+25%/Lv！",
       maxLevel: 8,
       baseCost: 120,
       costGrowth: 10

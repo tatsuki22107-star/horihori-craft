@@ -613,17 +613,17 @@ window.HoriHori.Render = (function () {
   }
 
   function getHelperLayer(id) {
-    if (id === "minecart" || id === "crystal" || id === "nethergate" || id === "spacetime") {
+    if (id === "minecart" || id === "crystal" || id === "nethergate" || id === "spacetime" || id === "starforge") {
       return "rail";
     }
-    if (id === "wither" || id === "dragon" || id === "endership" || id === "sunmine" || id === "blackholevac" || id === "creatorhand") {
+    if (id === "wither" || id === "dragon" || id === "endership" || id === "sunmine" || id === "blackholevac" || id === "creatorhand" || id === "dimdragon" || id === "cosmicguard") {
       return "air";
     }
     return "ground";
   }
 
   function getHelperSize(id) {
-    if (id === "golem" || id === "wither" || id === "dragon" || id === "command" || id === "warden" || id === "endership" || id === "sunmine" || id === "creatorhand" || id === "infinitegen") {
+    if (id === "golem" || id === "wither" || id === "dragon" || id === "command" || id === "warden" || id === "endership" || id === "sunmine" || id === "creatorhand" || id === "infinitegen" || id === "worldtree" || id === "stargiant" || id === "dimdragon" || id === "cosmicguard" || id === "alldigger") {
       return 32;
     }
     return 24;

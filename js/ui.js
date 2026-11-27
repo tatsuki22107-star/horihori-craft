@@ -18,6 +18,7 @@ window.HoriHori.UI = (function () {
   var selectedPrestigeSkillId = "star_glow";
   var prestigeTreeCentered = false;
   var portalTransTimer = null;
+  var modalCloseGuardUntil = 0;
   var muryotaisuOpen = false;
   var confirmReset = false;
   var confirmResetTimer = null;
@@ -1321,8 +1322,6 @@ window.HoriHori.UI = (function () {
     var soundRow = makeSettingRow("mc-action-btn", "sound");
     var langRow = makeSettingRow("mc-action-btn", "lang");
     var resetRow = makeSettingRow("mc-action-btn danger", "reset");
-    var debugRow = makeSettingRow("mc-action-btn", "toggle-debug");
-    debugRow.titleEl.textContent = "デバッグパネル";
 
     var versionRow = createEl("div", "setting-version-row");
     var versionBtn = createEl("button", "version-tap-btn");
@@ -1334,7 +1333,6 @@ window.HoriHori.UI = (function () {
     frag.appendChild(soundRow.row);
     frag.appendChild(langRow.row);
     frag.appendChild(resetRow.row);
-    frag.appendChild(debugRow.row);
     frag.appendChild(versionRow);
 
     els.settingsModalBody.innerHTML = "";
@@ -1344,7 +1342,6 @@ window.HoriHori.UI = (function () {
       soundRow: soundRow,
       langRow: langRow,
       resetRow: resetRow,
-      debugRow: debugRow,
       versionBtn: versionBtn
     };
     return domCache.settings;
@@ -1366,8 +1363,6 @@ window.HoriHori.UI = (function () {
     cache.langRow.btn.textContent = t.langValue;
     cache.resetRow.titleEl.textContent = t.resetLabel;
     cache.resetRow.btn.textContent = confirmReset ? t.resetConfirmBtn : t.resetBtn;
-    cache.debugRow.row.style.display = debugUnlocked ? "" : "none";
-    cache.debugRow.btn.textContent = debugPanelOpen ? "ON" : "OFF";
 
     els.settingsModal.classList.remove("hidden");
   }
@@ -1941,6 +1936,8 @@ window.HoriHori.UI = (function () {
         return;
       }
       e.preventDefault();
+      e.stopPropagation();
+      Engine.setDebugAutoTap(false);
       prestigeOpen = true;
       prestigeTreeCentered = false;
       updateUI();
@@ -2122,6 +2119,9 @@ window.HoriHori.UI = (function () {
 
     for (var i = 0; i < els.tabBtns.length; i++) {
       els.tabBtns[i].addEventListener("click", function () {
+        if (Date.now() < modalCloseGuardUntil) {
+          return;
+        }
         switchTab(this.getAttribute("data-tab"));
       });
     }
@@ -2201,6 +2201,7 @@ window.HoriHori.UI = (function () {
           return;
         }
         e.preventDefault();
+        e.stopPropagation();
         Sound.unlock();
         var s = State.get();
         var t = getTextPack(s.settings.hiraganaMode);
@@ -2220,15 +2221,19 @@ window.HoriHori.UI = (function () {
           return;
         }
         e.preventDefault();
+        e.stopPropagation();
         potionModalOpen = false;
+        modalCloseGuardUntil = Date.now() + 400;
         updateUI();
       });
     }
 
     if (els.potionModal) {
       els.potionModal.addEventListener("click", function (e) {
+        e.stopPropagation();
         if (e.target === els.potionModal) {
           potionModalOpen = false;
+          modalCloseGuardUntil = Date.now() + 400;
           updateUI();
         }
       });
@@ -2242,9 +2247,11 @@ window.HoriHori.UI = (function () {
           return;
         }
         e.preventDefault();
+        e.stopPropagation();
         var choice = choiceBtn.getAttribute("data-potion");
         if (Engine.usePotion(choice)) {
           potionModalOpen = false;
+          modalCloseGuardUntil = Date.now() + 400;
           updateUI();
         }
       });
@@ -2264,9 +2271,6 @@ window.HoriHori.UI = (function () {
         Engine.toggleSound();
       } else if (action === "lang") {
         Engine.toggleHiragana();
-      } else if (action === "toggle-debug") {
-        debugPanelOpen = !debugPanelOpen;
-        updateUI();
       } else if (action === "version") {
         versionTapCount += 1;
         if (versionTapTimer) {

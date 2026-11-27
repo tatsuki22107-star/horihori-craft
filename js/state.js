@@ -631,8 +631,8 @@ window.HoriHori.State = (function () {
     var s = state || get();
     var lv = (s.abilities && s.abilities.treasureRate) || 0;
     var def = getAbilityDef("treasureRate");
-    var pHunter = getPrestigeSkillLevel(s, "treasure_hunter") * 0.015;
-    return Number((DATA.TREASURE_DROP_CHANCE + lv * ((def && def.ratePerLevel) || 0.003) + pHunter).toFixed(4));
+    var pHunter = getPrestigeSkillLevel(s, "treasure_hunter") * 0.001;
+    return Number((DATA.TREASURE_DROP_CHANCE + lv * ((def && def.ratePerLevel) || 0.0005) + pHunter).toFixed(4));
   }
 
   function getHelperCheerMultiplier(state) {
