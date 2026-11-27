@@ -126,6 +126,11 @@
           <span class="finger-bounce">👆</span>
           <span id="tap-hint-text">ここを たたいて ほろう！</span>
         </div>
+
+        <button type="button" id="btn-potion" class="potion-btn" aria-label="ポーション">
+          <span class="potion-ring"></span>
+          <span class="potion-inner">🧪</span>
+        </button>
       </div>
     </main>
 
@@ -258,6 +263,29 @@
           </div>
           <p id="treasure-modal-desc" class="treasure-modal-desc"></p>
           <p id="treasure-modal-hint" class="treasure-modal-hint"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="potion-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card potion-card">
+        <div class="modal-header">
+          <span id="potion-modal-title" class="modal-title">🧪 ポーション じょうぞう</span>
+          <button type="button" id="btn-close-potion" class="mc-close-btn">とじる</button>
+        </div>
+        <div class="modal-body potion-choices">
+          <button type="button" class="potion-choice-btn" data-potion="apple">
+            <span id="potion-apple-title" class="potion-choice-title">🍎 きんのリンゴ しょうかん</span>
+            <span id="potion-apple-desc" class="potion-choice-desc"></span>
+          </button>
+          <button type="button" class="potion-choice-btn" data-potion="tnt">
+            <span id="potion-tnt-title" class="potion-choice-title">🧨 かくてい TNT しょうかん</span>
+            <span id="potion-tnt-desc" class="potion-choice-desc"></span>
+          </button>
+          <button type="button" class="potion-choice-btn" data-potion="overcharge">
+            <span id="potion-overcharge-title" class="potion-choice-title">⚡ オーバーチャージ</span>
+            <span id="potion-overcharge-desc" class="potion-choice-desc"></span>
+          </button>
         </div>
       </div>
     </div>

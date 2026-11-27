@@ -39,6 +39,24 @@ window.HoriHori.DATA = {
   TREASURE_DROP_CHANCE: 0.035,
   TREASURE_BONUS_PER_ITEM: 0.10,
 
+  // Phase 5 なかまシナジー・シルバーフィッシュ・ポーション定数
+  HELPER_SYNERGIES: [
+    { a: "villager", b: "minecart", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "golem", b: "redstone", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "beacon", b: "crystal", minCount: 15, aToB: 0.015, bToA: 0.03 },
+    { a: "wither", b: "dragon", minCount: 15, aToB: 0.015, bToA: 0.03 }
+  ],
+  SILVERFISH_MIN_DEPTH: 100,
+  SILVERFISH_MAX_COUNT: 5,
+  SILVERFISH_SPAWN_MIN_SEC: 40,
+  SILVERFISH_SPAWN_MAX_SEC: 70,
+  SILVERFISH_ABSORB_RATE: 0.08,
+  SILVERFISH_HITS_NEEDED: 3,
+  SILVERFISH_RETURN_BASE: 1.4,
+  SILVERFISH_RETURN_MAX: 1.8,
+  POTION_OVERCHARGE_SEC: 10,
+  POTION_OVERCHARGE_MULT: 3,
+
   BIOMES: [
     {
       id: "plains",
@@ -455,6 +473,48 @@ window.HoriHori.DATA = {
       maxRate: 0.30,
       unlockDepth: 300,
       spriteId: "ability_hp_reduce"
+    },
+    {
+      id: "tabletBasic",
+      nameHira: "こだいの せきばん・しょきゅう",
+      nameKanji: "古代の石版・初級",
+      descHira: "おたから1しゅごとに 全ちから×1.5%UP",
+      descKanji: "お宝1種ごとに全能力×1.5%UP",
+      baseCost: 50000,
+      costGrowth: 8,
+      maxLevel: 5,
+      ratePerTreasure: 0.015,
+      unlockDepth: 150,
+      unlockTreasures: 5,
+      spriteId: "ability_tablet_basic"
+    },
+    {
+      id: "tabletMid",
+      nameHira: "こだいの せきばん・ちゅうきゅう",
+      nameKanji: "古代の石版・中級",
+      descHira: "おたから1しゅごとに 全ちから×2.5%UP",
+      descKanji: "お宝1種ごとに全能力×2.5%UP",
+      baseCost: 5000000,
+      costGrowth: 12,
+      maxLevel: 5,
+      ratePerTreasure: 0.025,
+      unlockDepth: 150,
+      unlockTreasures: 5,
+      spriteId: "ability_tablet_mid"
+    },
+    {
+      id: "tabletMaster",
+      nameHira: "こだいの せきばん・おうぎ",
+      nameKanji: "古代の石版・奥義",
+      descHira: "おたから1しゅごとに 全ちから×4%UP",
+      descKanji: "お宝1種ごとに全能力×4%UP",
+      baseCost: 1000000000,
+      costGrowth: 20,
+      maxLevel: 5,
+      ratePerTreasure: 0.04,
+      unlockDepth: 150,
+      unlockTreasures: 5,
+      spriteId: "ability_tablet_master"
     }
   ],
 
@@ -813,7 +873,18 @@ window.HoriHori.DATA = {
       resetLabel: "データをけす",
       resetBtn: "さいしょから",
       resetConfirmBtn: "ほんとうにけす？",
-      langShort: "あ"
+      langShort: "あ",
+      synergyLocked: "15たいずつで {partner}と れんけい！",
+      synergyActive: "🤝 れんけい中：DPS +{pct}%",
+      potionTitle: "🧪 ポーション じょうぞう",
+      potionNotReadyToast: "🧪 ポーション じゅうでんちゅう（{pct}%）",
+      potionAppleTitle: "🍎 きんのリンゴ しょうかん",
+      potionAppleDesc: "いま すぐ きんのリンゴを だす（かさねがけOK！）",
+      potionTntTitle: "🧨 かくてい TNT しょうかん",
+      potionTntDesc: "つぎの ブロックを すぐ TNTに する！",
+      potionOverchargeTitle: "⚡ オーバーチャージ",
+      potionOverchargeDesc: "10びょうかん なかまの はやさ 3ばい！",
+      overchargeLabel: "⚡ オーバーチャージ ×3（のこり {sec}びょう）"
     },
     kanji: {
       title: "ほりほりクラフト",
@@ -919,7 +990,18 @@ window.HoriHori.DATA = {
       resetLabel: "セーブデータ削除",
       resetBtn: "最初から",
       resetConfirmBtn: "本当に消す？",
-      langShort: "漢"
+      langShort: "漢",
+      synergyLocked: "15体ずつで {partner}と連携！",
+      synergyActive: "🤝 連携中：DPS +{pct}%",
+      potionTitle: "🧪 ポーション醸造",
+      potionNotReadyToast: "🧪 ポーション充填中（{pct}%）",
+      potionAppleTitle: "🍎 金のリンゴ召喚",
+      potionAppleDesc: "今すぐ金のリンゴを出現させる（重ね掛けOK！）",
+      potionTntTitle: "🧨 確定TNT召喚",
+      potionTntDesc: "次のブロックを即座にTNTにする！",
+      potionOverchargeTitle: "⚡ オーバーチャージ",
+      potionOverchargeDesc: "10秒間 仲間のスピードが3倍になる！",
+      overchargeLabel: "⚡ オーバーチャージ ×3（残り {sec}秒）"
     }
   }
 };

@@ -205,6 +205,58 @@ window.HoriHori.Render = (function () {
     pendingSpawnHelperId = helperId || null;
   }
 
+  function getSilverfishPositions(silverfishList) {
+    var out = [];
+    if (!Array.isArray(silverfishList) || silverfishList.length === 0) {
+      return out;
+    }
+    var layout = getBlockLayout();
+    var scrollPx = (scrollOffset * layout.size) | 0;
+    var size = 28;
+    var slotOffsets = [
+      { ox: -10, oy: 14, facingRight: true },
+      { ox: layout.size - 16, oy: 20, facingRight: false },
+      { ox: -12, oy: Math.round(layout.size * 0.5) - 8, facingRight: true },
+      { ox: layout.size - 16, oy: layout.size - 34, facingRight: false },
+      { ox: -10, oy: layout.size - 28, facingRight: true }
+    ];
+    for (var i = 0; i < silverfishList.length; i++) {
+      var sf = silverfishList[i];
+      var slot = (typeof sf.slot === "number" && sf.slot >= 0 && sf.slot < slotOffsets.length) ? sf.slot : (i % slotOffsets.length);
+      var cfg = slotOffsets[slot];
+      var wiggleX = Math.sin(animClock * 7 + slot * 1.9) * 2.5;
+      var wiggleY = Math.cos(animClock * 5.5 + slot * 2.3) * 2;
+      var x = (layout.x + cfg.ox + wiggleX) | 0;
+      var y = (layout.y + scrollPx + cfg.oy + wiggleY) | 0;
+      out.push({
+        index: i,
+        slot: slot,
+        x: x,
+        y: y,
+        cx: x + 14,
+        cy: y + 14,
+        facingRight: cfg.facingRight,
+        size: size,
+        hits: sf.hits || 0
+      });
+    }
+    return out;
+  }
+
+  function triggerSilverfishHit(x, y) {
+    shakeTimer = 0.08;
+    spawnParticles(x, y, ["#9aa4b2", "#cfd8e3", "#5c6470"], 6, 0.8);
+  }
+
+  function triggerSilverfishPop(x, y, payoutText) {
+    shakeTimer = 0.14;
+    spawnParticles(x, y, ["#ffd230", "#cfd8e3", "#9beeff", "#ffffff"], 20, 1.3);
+    if (payoutText) {
+      spawnSoldCoin(x, y, "+" + payoutText);
+    }
+    spawnFloatingText(x, y - 16, "ポコッ！", "#9beeff", true);
+  }
+
   function triggerHit(x, y, damageText, colors, isCrit) {
     shakeTimer = isCrit ? 0.16 : 0.11;
     squashTimer = isCrit ? 0.14 : 0.10;
@@ -991,6 +1043,32 @@ window.HoriHori.Render = (function () {
     // 4. 仲間スウォーム描画（地上・レール・上空の3レイヤー、最大180体）
     updateAndDrawHelpers(state, blockDef, layout, wallW, scrollPx, dt, extras && extras.feverSpeed);
 
+    // 4.5 おじゃま虫シルバーフィッシュ描画（中央ブロック左右フチ）
+    if (Array.isArray(state.silverfish) && state.silverfish.length > 0) {
+      var sfPositions = getSilverfishPositions(state.silverfish);
+      var sfNeeded = DATA.SILVERFISH_HITS_NEEDED || 3;
+      for (var sfIdx = 0; sfIdx < sfPositions.length; sfIdx++) {
+        var pos = sfPositions[sfIdx];
+        var sfCanvas = pos.facingRight
+          ? Sprites.getSpriteCanvas("silverfish")
+          : Sprites.getFlippedSpriteCanvas("silverfish");
+        if (sfCanvas) {
+          ctx.drawImage(sfCanvas, pos.x, pos.y, pos.size, pos.size);
+        }
+        var remainHits = Math.max(1, sfNeeded - pos.hits);
+        var dotsW = remainHits * 5 - 1;
+        var dotStartX = (pos.cx - dotsW * 0.5) | 0;
+        var dotY = (pos.y - 4) | 0;
+        for (var dIdx = 0; dIdx < remainHits; dIdx++) {
+          var dxDot = (dotStartX + dIdx * 5) | 0;
+          ctx.fillStyle = "#14100d";
+          ctx.fillRect(dxDot - 1, dotY - 1, 5, 5);
+          ctx.fillStyle = "#ffcf33";
+          ctx.fillRect(dxDot, dotY, 3, 3);
+        }
+      }
+    }
+
     // 5. 金のリンゴ／エンチャント金のリンゴ
     if (floatingApple) {
       var isEnch = floatingApple.type === "enchanted";
@@ -1084,6 +1162,9 @@ window.HoriHori.Render = (function () {
     triggerRainbowConfetti: triggerRainbowConfetti,
     triggerDepthScroll: triggerDepthScroll,
     triggerHelperSpawn: triggerHelperSpawn,
+    getSilverfishPositions: getSilverfishPositions,
+    triggerSilverfishHit: triggerSilverfishHit,
+    triggerSilverfishPop: triggerSilverfishPop,
     getPerfStats: getPerfStats,
     render: render
   };

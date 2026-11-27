@@ -367,6 +367,73 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function playPop() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+
+    var osc = audio.createOscillator();
+    var gain = audio.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+
+    var pop2 = audio.createOscillator();
+    var gain2 = audio.createGain();
+    var t2 = now + 0.05;
+    pop2.type = "triangle";
+    pop2.frequency.setValueAtTime(980, t2);
+    pop2.frequency.exponentialRampToValueAtTime(1480, t2 + 0.07);
+    gain2.gain.setValueAtTime(0.2, t2);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.08);
+    pop2.connect(gain2);
+    gain2.connect(masterGain);
+    pop2.start(t2);
+    pop2.stop(t2 + 0.09);
+  }
+
+  function playPotion() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    var freqs = [440, 660, 880, 1320];
+    for (var i = 0; i < freqs.length; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.055;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freqs[i], t);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    }
+  }
+
   return {
     unlock: unlock,
     setEnabled: setEnabled,
@@ -377,6 +444,8 @@ window.HoriHori.Sound = (function () {
     playFuse: playFuse,
     playFanfare: playFanfare,
     playLevelUp: playLevelUp,
-    playExplosion: playExplosion
+    playExplosion: playExplosion,
+    playPop: playPop,
+    playPotion: playPotion
   };
 })();

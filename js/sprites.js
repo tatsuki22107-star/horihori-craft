@@ -1568,6 +1568,90 @@ window.HoriHori.Sprites = (function () {
         "................",
         "................"
       ]
+    },
+    silverfish: {
+      palette: { o: "#20242b", s: "#9aa4b2", l: "#cfd8e3", d: "#5c6470", e: "#ff3838" },
+      grid: [
+        "................",
+        "................",
+        "....oo..........",
+        "...ollooo.......",
+        "..olelsssooo....",
+        "..olssssddssso..",
+        ".oossdsssddssso.",
+        ".olssddssddsdss.",
+        "..ossddssddssdd.",
+        "...oossssddssso.",
+        ".....oooosssooo.",
+        "........oooo....",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    ability_tablet_basic: {
+      palette: { o: "#1a241c", s: "#6e7a72", h: "#99aba0", d: "#434c46", g: "#58c945", l: "#a8ff9e" },
+      grid: [
+        "................",
+        "...oooooooooo...",
+        "..ohhhhhhhhhdo..",
+        "..ohssgllgssdo..",
+        "..ohssgddgssdo..",
+        "..ohssggggssdo..",
+        "..odssgllgssdo..",
+        "..odssgddgssdo..",
+        "..odssggggssdo..",
+        "..odssssssssdo..",
+        "..odssgllgssdo..",
+        "..oddddddddddo..",
+        "...oooooooooo...",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    ability_tablet_mid: {
+      palette: { o: "#121a2e", s: "#3c5480", h: "#6a8ec7", d: "#233354", g: "#42f5e6", l: "#b8fff8" },
+      grid: [
+        "................",
+        "...oooooooooo...",
+        "..ohhhhhhhhhdo..",
+        "..ohsgllllgsdo..",
+        "..ohsgddddgsdo..",
+        "..ohssggggssdo..",
+        "..odsgllllgsdo..",
+        "..odssgddgssdo..",
+        "..odssggggssdo..",
+        "..odsgllllgsdo..",
+        "..odssggggssdo..",
+        "..oddddddddddo..",
+        "...oooooooooo...",
+        "................",
+        "................",
+        "................"
+      ]
+    },
+    ability_tablet_master: {
+      palette: { o: "#24112e", s: "#6b3894", h: "#b56eff", d: "#3c1a59", g: "#ffd230", l: "#fff7ad" },
+      grid: [
+        "................",
+        "...oooooooooo...",
+        "..ohggggggggho..",
+        "..ohsllllllsdo..",
+        "..ohslgggglsdo..",
+        "..ohslgllglsdo..",
+        "..odslgggglsdo..",
+        "..odssggggssdo..",
+        "..odslgllglsdo..",
+        "..odssggggssdo..",
+        "..odsgllllgsdo..",
+        "..oddddddddddo..",
+        "...oooooooooo...",
+        "................",
+        "................",
+        "................"
+      ]
     }
   };
 

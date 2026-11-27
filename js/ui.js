@@ -34,6 +34,7 @@ window.HoriHori.UI = (function () {
   var selectedTreasureId = null;
   var zukanFilter = "all";
   var treasureModalId = null;
+  var potionModalOpen = false;
 
   var offlineTapsLeft = 3;
   var offlineClaimedData = null;
@@ -168,6 +169,17 @@ window.HoriHori.UI = (function () {
     els.treasureModalBonus = document.getElementById("treasure-modal-bonus");
     els.treasureModalDesc = document.getElementById("treasure-modal-desc");
     els.treasureModalHint = document.getElementById("treasure-modal-hint");
+
+    els.btnPotion = document.getElementById("btn-potion");
+    els.potionModal = document.getElementById("potion-modal");
+    els.potionModalTitle = document.getElementById("potion-modal-title");
+    els.btnClosePotion = document.getElementById("btn-close-potion");
+    els.potionAppleTitle = document.getElementById("potion-apple-title");
+    els.potionAppleDesc = document.getElementById("potion-apple-desc");
+    els.potionTntTitle = document.getElementById("potion-tnt-title");
+    els.potionTntDesc = document.getElementById("potion-tnt-desc");
+    els.potionOverchargeTitle = document.getElementById("potion-overcharge-title");
+    els.potionOverchargeDesc = document.getElementById("potion-overcharge-desc");
 
     els.tabBtns = document.querySelectorAll(".tab-btn");
     els.tabBtnAbilities = document.getElementById("tab-btn-abilities");
@@ -305,12 +317,20 @@ window.HoriHori.UI = (function () {
     if (ab.id === "hpReduce") {
       return (hira ? "いま " : "現在 ") + "-" + Math.round(State.getHpReduceRate(s) * 100) + "%";
     }
+    if (ab.ratePerTreasure) {
+      var tMult = State.getTabletTierMultiplier(ab.id, s);
+      var tMultStr = tMult < 10000 ? String(Number(tMult.toFixed(2))) : Format.formatNumber(tMult, hira);
+      return (hira ? "いま " : "現在 ") + "×" + tMultStr;
+    }
     return "";
   }
 
   function getAbilityUnlockText(ab, hira) {
     if (ab.requiresHelper) {
       return hira ? "なかまを 1たい やとうと かいほう" : "仲間を1体雇うと解放";
+    }
+    if (ab.unlockDepth && ab.unlockTreasures) {
+      return (hira ? "ふかさ " : "深さ ") + ab.unlockDepth + "m " + (hira ? "または おたから " : "または お宝 ") + ab.unlockTreasures + (hira ? "しゅで かいほう" : "種で解放");
     }
     if (ab.unlockDepth) {
       return (hira ? "ふかさ " : "深さ ") + ab.unlockDepth + (hira ? "m で かいほう" : "m で解放");
@@ -575,8 +595,11 @@ window.HoriHori.UI = (function () {
       subEl.appendChild(dpsText);
       subEl.appendChild(milestoneEl);
 
+      var synergyEl = createEl("div", "helper-synergy");
+
       info.appendChild(titleRow);
       info.appendChild(subEl);
+      info.appendChild(synergyEl);
 
       var btn = createEl("button", "mc-buy-btn");
       btn.type = "button";
@@ -594,6 +617,7 @@ window.HoriHori.UI = (function () {
         lvEl: lvEl,
         dpsText: dpsText,
         milestoneEl: milestoneEl,
+        synergyEl: synergyEl,
         btn: btn
       });
     }
@@ -638,6 +662,23 @@ window.HoriHori.UI = (function () {
       row.lvEl.textContent = count + t.helperCountSuffix + multStr;
       row.dpsText.nodeValue = t.helperDpsLabel + ": " + Format.formatNumber(helperDps, hira) + "/s ";
       row.milestoneEl.textContent = milestoneText;
+
+      var syn = State.getHelperSynergyInfo ? State.getHelperSynergyInfo(hd.id, s) : null;
+      if (!syn) {
+        row.synergyEl.style.display = "none";
+      } else {
+        row.synergyEl.style.display = "";
+        if (syn.active) {
+          var synPct = Math.round(syn.bonusRate * 100);
+          row.synergyEl.classList.add("active");
+          row.synergyEl.textContent = t.synergyActive.replace("{pct}", Format.formatNumber(synPct, hira));
+        } else {
+          var partnerDef = State.getHelperDef(syn.partnerId);
+          var partnerName = partnerDef ? (hira ? partnerDef.nameHira : partnerDef.nameKanji) : "";
+          row.synergyEl.classList.remove("active");
+          row.synergyEl.textContent = t.synergyLocked.replace("{partner}", partnerName);
+        }
+      }
 
       row.card.classList.toggle("is-owned", count > 0);
       row.card.classList.toggle("is-next", count === 0 && isTutorialTarget);
@@ -1323,11 +1364,12 @@ window.HoriHori.UI = (function () {
   function updateFeverUI(buffs, t, s) {
     var hasGold = buffs.goldenRemain > 0;
     var hasEnch = buffs.enchantedRemain > 0;
+    var hasOver = buffs.overchargeRemain > 0;
 
     els.miningArea.classList.toggle("fever-gold", hasGold && !hasEnch);
     els.miningArea.classList.toggle("fever-rainbow", hasEnch);
 
-    if (!hasGold && !hasEnch) {
+    if (!hasGold && !hasEnch && !hasOver) {
       els.feverBar.classList.add("hidden");
       return;
     }
@@ -1338,20 +1380,66 @@ window.HoriHori.UI = (function () {
     var fever = State.getFeverStats(s);
     var gSecStr = buffs.goldenRemain.toFixed(1);
     var eSecStr = buffs.enchantedRemain.toFixed(1);
+    var oSecStr = buffs.overchargeRemain.toFixed(1);
+    var hira = s.settings.hiraganaMode;
     var formatMult = function (val) {
-      return val < 10000 ? String(Number(val.toFixed(2))) : Format.formatNumber(val, s.settings.hiraganaMode);
+      return val < 10000 ? String(Number(val.toFixed(2))) : Format.formatNumber(val, hira);
     };
+    var effectiveGoldMult = Math.pow(fever.goldMult, Math.max(1, buffs.goldenStacks || 1));
 
+    var labelText = "";
+    var fillPct = 0;
     if (hasGold && hasEnch) {
-      var totalMult = formatMult(fever.goldMult * fever.enchMult);
-      els.feverBarText.textContent = "ミラクル ×" + totalMult + "！（×" + formatMult(fever.goldMult) + ":" + gSecStr + "s / ×" + formatMult(fever.enchMult) + ":" + eSecStr + "s）";
-      els.feverBarFill.style.width = Math.min(100, (buffs.enchantedRemain / fever.enchSec) * 100).toFixed(1) + "%";
+      var totalMult = formatMult(effectiveGoldMult * fever.enchMult);
+      labelText = "ミラクル ×" + totalMult + "！（×" + formatMult(effectiveGoldMult) + ":" + gSecStr + "s / ×" + formatMult(fever.enchMult) + ":" + eSecStr + "s）";
+      fillPct = (buffs.enchantedRemain / fever.enchSec) * 100;
     } else if (hasEnch) {
-      els.feverBarText.textContent = (s.settings.hiraganaMode ? "ちょうフィーバー ×" : "超フィーバー ×") + formatMult(fever.enchMult) + (s.settings.hiraganaMode ? "（のこり " + eSecStr + "びょう）" : "（残り " + eSecStr + "秒）");
-      els.feverBarFill.style.width = Math.min(100, (buffs.enchantedRemain / fever.enchSec) * 100).toFixed(1) + "%";
-    } else {
-      els.feverBarText.textContent = "フィーバー ×" + formatMult(fever.goldMult) + (s.settings.hiraganaMode ? "（のこり " + gSecStr + "びょう）" : "（残り " + gSecStr + "秒）");
-      els.feverBarFill.style.width = Math.min(100, (buffs.goldenRemain / fever.goldSec) * 100).toFixed(1) + "%";
+      labelText = (hira ? "ちょうフィーバー ×" : "超フィーバー ×") + formatMult(fever.enchMult) + (hira ? "（のこり " + eSecStr + "びょう）" : "（残り " + eSecStr + "秒）");
+      fillPct = (buffs.enchantedRemain / fever.enchSec) * 100;
+    } else if (hasGold) {
+      var prefix = (buffs.goldenStacks >= 2) ? "Wフィーバー ×" : "フィーバー ×";
+      labelText = prefix + formatMult(effectiveGoldMult) + (hira ? "（のこり " + gSecStr + "びょう）" : "（残り " + gSecStr + "秒）");
+      fillPct = (buffs.goldenRemain / fever.goldSec) * 100;
+    }
+
+    if (hasOver) {
+      var overStr = t.overchargeLabel.replace("{sec}", oSecStr);
+      if (labelText) {
+        labelText += " / ⚡×3:" + oSecStr + "s";
+      } else {
+        labelText = overStr;
+        fillPct = (buffs.overchargeRemain / (DATA.POTION_OVERCHARGE_SEC || 10)) * 100;
+      }
+    }
+
+    els.feverBarText.textContent = labelText;
+    els.feverBarFill.style.width = Math.max(0, Math.min(100, fillPct)).toFixed(1) + "%";
+  }
+
+  function updatePotionUI(s, t) {
+    var potion = Engine.getPotionState ? Engine.getPotionState() : { gauge: 0, ready: false };
+    var pct = Math.max(0, Math.min(100, potion.gauge));
+    if (els.btnPotion) {
+      els.btnPotion.style.setProperty("--potion-pct", pct.toFixed(1));
+      els.btnPotion.classList.toggle("ready", potion.ready);
+      els.btnPotion.classList.toggle("hidden", !s.introSeen);
+    }
+    if (!potion.ready) {
+      potionModalOpen = false;
+    }
+    if (!els.potionModal) {
+      return;
+    }
+    els.potionModal.classList.toggle("hidden", !potionModalOpen);
+    if (potionModalOpen) {
+      els.potionModalTitle.textContent = t.potionTitle;
+      els.btnClosePotion.textContent = t.closeBtn;
+      els.potionAppleTitle.textContent = t.potionAppleTitle;
+      els.potionAppleDesc.textContent = t.potionAppleDesc;
+      els.potionTntTitle.textContent = t.potionTntTitle;
+      els.potionTntDesc.textContent = t.potionTntDesc;
+      els.potionOverchargeTitle.textContent = t.potionOverchargeTitle;
+      els.potionOverchargeDesc.textContent = t.potionOverchargeDesc;
     }
   }
 
@@ -1370,6 +1458,7 @@ window.HoriHori.UI = (function () {
       offlineTapsLeft = 3;
       offlineClaimedData = null;
       selectedTreasureId = null;
+      potionModalOpen = false;
       clearModalOpen = false;
       clearStats = null;
       prestigeOpen = false;
@@ -1509,8 +1598,9 @@ window.HoriHori.UI = (function () {
       els.hpBarText.textContent = Format.formatNumber(s.currentBlockHp, hira) + " / " + Format.formatNumber(maxHp, hira);
     }
 
-    // フィーバー・新世界バナー・おたからトースト
+    // フィーバー・ポーション・新世界バナー・おたからトースト
     updateFeverUI(buffs, t, s);
+    updatePotionUI(s, t);
     if (biomeBannerText) {
       els.biomeBanner.textContent = biomeBannerText;
       els.biomeBanner.classList.remove("hidden");
@@ -1909,6 +1999,61 @@ window.HoriHori.UI = (function () {
         updateUI();
       }
     });
+
+    if (els.btnPotion) {
+      els.btnPotion.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        Sound.unlock();
+        var s = State.get();
+        var t = getTextPack(s.settings.hiraganaMode);
+        var potion = Engine.getPotionState ? Engine.getPotionState() : { gauge: 0, ready: false };
+        if (potion.ready) {
+          potionModalOpen = true;
+        } else {
+          showTutorialToast(t.potionNotReadyToast.replace("{pct}", String(Math.floor(potion.gauge))), 2200);
+        }
+        updateUI();
+      });
+    }
+
+    if (els.btnClosePotion) {
+      els.btnClosePotion.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        potionModalOpen = false;
+        updateUI();
+      });
+    }
+
+    if (els.potionModal) {
+      els.potionModal.addEventListener("click", function (e) {
+        if (e.target === els.potionModal) {
+          potionModalOpen = false;
+          updateUI();
+        }
+      });
+
+      els.potionModal.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        var choiceBtn = e.target.closest("[data-potion]");
+        if (!choiceBtn) {
+          return;
+        }
+        e.preventDefault();
+        var choice = choiceBtn.getAttribute("data-potion");
+        if (Engine.usePotion(choice)) {
+          potionModalOpen = false;
+          updateUI();
+        }
+      });
+    }
 
     els.settingsModalBody.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse" && e.button !== 0) {

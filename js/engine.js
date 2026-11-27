@@ -15,9 +15,11 @@ window.HoriHori.Engine = (function () {
   var uiNotifyCallback = null;
   var pendingOfflineReward = null;
 
-  var activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+  var activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
   var floatingApple = null;
   var nextAppleTimer = 90;
+  var nextSilverfishTimer = 50;
+  var potionGauge = 0;
   var blocksUntilTnt = 25;
   var tntState = { active: false, hits: 0, autoAccum: 0 };
   var eventQueue = [];
@@ -69,13 +71,26 @@ window.HoriHori.Engine = (function () {
     return 4;
   }
 
-  function addCoins(s, amount) {
+  function addCoins(s, amount, opts) {
     if (amount <= 0 || !isFinite(amount)) {
       return;
     }
-    s.coins += amount;
-    s.totalEarned += amount;
-    s.runEarned = (typeof s.runEarned === "number" ? s.runEarned : 0) + amount;
+    var netAmount = amount;
+    if (!(opts && opts.bypassSilverfish) && Array.isArray(s.silverfish) && s.silverfish.length > 0) {
+      var maxSf = DATA.SILVERFISH_MAX_COUNT || 5;
+      var sfCount = Math.min(maxSf, s.silverfish.length);
+      var rate = DATA.SILVERFISH_ABSORB_RATE || 0.08;
+      var perShare = amount * rate;
+      for (var i = 0; i < sfCount; i++) {
+        s.silverfish[i].storedCoins = (s.silverfish[i].storedCoins || 0) + perShare;
+      }
+      netAmount = Math.max(0, amount - perShare * sfCount);
+    }
+    if (netAmount > 0 && isFinite(netAmount)) {
+      s.coins += netAmount;
+      s.totalEarned += netAmount;
+      s.runEarned = (typeof s.runEarned === "number" ? s.runEarned : 0) + netAmount;
+    }
   }
 
   function rollTreasureDrop(s, context) {
@@ -149,6 +164,7 @@ window.HoriHori.Engine = (function () {
 
     s.treasures.push(chosen.id);
     s.hasUnreadTreasure = true;
+    State.syncUnlockedAbilities(s);
     Sound.playLucky();
     pushEvent("treasure_found", chosen);
     return chosen;
@@ -170,7 +186,7 @@ window.HoriHori.Engine = (function () {
     while (s.missionIndex < DATA.MISSIONS.length && State.isMissionCompleted(DATA.MISSIONS[s.missionIndex], s)) {
       var cleared = DATA.MISSIONS[s.missionIndex];
       if (cleared.reward > 0) {
-        addCoins(s, cleared.reward);
+        addCoins(s, cleared.reward, { bypassSilverfish: true });
       }
       s.missionIndex += 1;
       Sound.playLevelUp();
@@ -317,13 +333,69 @@ window.HoriHori.Engine = (function () {
     };
   }
 
+  function spawnSilverfish(s) {
+    if (!s) {
+      return false;
+    }
+    if (!Array.isArray(s.silverfish)) {
+      s.silverfish = [];
+    }
+    var maxSf = DATA.SILVERFISH_MAX_COUNT || 5;
+    if (s.silverfish.length >= maxSf) {
+      return false;
+    }
+    var used = {};
+    for (var i = 0; i < s.silverfish.length; i++) {
+      used[s.silverfish[i].slot] = true;
+    }
+    var freeSlots = [];
+    for (var slot = 0; slot < maxSf; slot++) {
+      if (!used[slot]) {
+        freeSlots.push(slot);
+      }
+    }
+    if (freeSlots.length === 0) {
+      return false;
+    }
+    var chosenSlot = freeSlots[Math.floor(Math.random() * freeSlots.length)];
+    s.silverfish.push({ slot: chosenSlot, storedCoins: 0, hits: 0 });
+    return true;
+  }
+
   function activateAppleBuff(type) {
     var fever = State.getFeverStats(State.get());
     if (type === "enchanted") {
       activeBuffs.enchantedRemain = fever.enchSec;
     } else {
-      activeBuffs.goldenRemain = fever.goldSec;
+      if (activeBuffs.goldenRemain > 0) {
+        activeBuffs.goldenStacks = Math.min(2, (activeBuffs.goldenStacks || 1) + 1);
+        activeBuffs.goldenRemain = Math.max(activeBuffs.goldenRemain, fever.goldSec) + fever.goldSec * 0.5;
+      } else {
+        activeBuffs.goldenStacks = 1;
+        activeBuffs.goldenRemain = fever.goldSec;
+      }
     }
+  }
+
+  function usePotion(choice) {
+    Sound.unlock();
+    if (potionGauge < 100) {
+      return false;
+    }
+    if (choice !== "apple" && choice !== "tnt" && choice !== "overcharge") {
+      return false;
+    }
+    potionGauge = 0;
+    if (choice === "apple") {
+      spawnFloatingApple("golden");
+    } else if (choice === "tnt") {
+      tntState = { active: true, hits: 0, autoAccum: 0 };
+    } else if (choice === "overcharge") {
+      activeBuffs.overchargeRemain = DATA.POTION_OVERCHARGE_SEC || 10;
+    }
+    Sound.playPotion();
+    notifyUI("potion_used");
+    return true;
   }
 
   function handleTap(canvasX, canvasY) {
@@ -337,7 +409,9 @@ window.HoriHori.Engine = (function () {
         var type = floatingApple.type;
         activateAppleBuff(type);
         var fever = State.getFeverStats(s);
-        var multVal = type === "enchanted" ? fever.enchMult : fever.goldMult;
+        var multVal = type === "enchanted"
+          ? fever.enchMult
+          : Math.pow(fever.goldMult, Math.max(1, activeBuffs.goldenStacks || 1));
         var multStr = "×" + (multVal < 10000 ? Number(multVal.toFixed(2)) : Format.formatNumber(multVal, s.settings.hiraganaMode)) + (type === "enchanted" ? "!!" : "!");
         Render.triggerAppleCatch(floatingApple.x, floatingApple.y, type === "enchanted", multStr);
         Sound.playFanfare();
@@ -347,8 +421,49 @@ window.HoriHori.Engine = (function () {
       }
     }
 
+    if (Array.isArray(s.silverfish) && s.silverfish.length > 0 && Render.getSilverfishPositions) {
+      var sfPositions = Render.getSilverfishPositions(s.silverfish);
+      var sfNeeded = DATA.SILVERFISH_HITS_NEEDED || 3;
+      for (var sfIdx = sfPositions.length - 1; sfIdx >= 0; sfIdx--) {
+        var pos = sfPositions[sfIdx];
+        var sdx = canvasX - pos.cx;
+        var sdy = canvasY - pos.cy;
+        if ((sdx * sdx + sdy * sdy) <= 28 * 28) {
+          var sfObj = s.silverfish[pos.index];
+          sfObj.hits = (sfObj.hits || 0) + 1;
+          if (sfObj.hits >= sfNeeded) {
+            s.silverfish.splice(pos.index, 1);
+            var retMult = State.getSilverfishReturnMultiplier(s);
+            var basePool = (sfObj.storedCoins && sfObj.storedCoins > 0)
+              ? sfObj.storedCoins
+              : State.getFinalBreakReward(s.depth, s, activeBuffs);
+            var payout = Math.max(1, Math.round(basePool * retMult));
+            addCoins(s, payout, { bypassSilverfish: true });
+            checkMissionsAndClear(s);
+            Sound.playPop();
+            Sound.playLucky();
+            var payoutStr = Format.formatNumber(payout, s.settings.hiraganaMode);
+            if (Render.triggerSilverfishPop) {
+              Render.triggerSilverfishPop(pos.cx, pos.cy, payoutStr);
+            }
+            State.save();
+            notifyUI("silverfish_popped");
+          } else {
+            Sound.playHit("stone");
+            if (Render.triggerSilverfishHit) {
+              Render.triggerSilverfishHit(pos.cx, pos.cy);
+            }
+            State.save();
+            notifyUI();
+          }
+          return;
+        }
+      }
+    }
+
     if (tntState.active) {
       tntState.hits += 1;
+      potionGauge = Math.min(100, potionGauge + 0.45);
       Render.triggerTntHit();
       Sound.playFuse();
       if (tntState.hits >= DATA.TNT_HITS_NEEDED) {
@@ -371,6 +486,7 @@ window.HoriHori.Engine = (function () {
     var actualDamage = Math.min(s.currentBlockHp, rawDamage);
 
     s.currentBlockHp -= actualDamage;
+    potionGauge = Math.min(100, potionGauge + 0.45);
 
     var dmgStr = Format.formatNumber(rawDamage, s.settings.hiraganaMode);
     Render.triggerHit(canvasX, canvasY, dmgStr, blockDef.particleColors, isCrit);
@@ -396,6 +512,10 @@ window.HoriHori.Engine = (function () {
     var dps = State.getDps(s, activeBuffs);
     if (dps <= 0) {
       return false;
+    }
+
+    if (s.introSeen) {
+      potionGauge = Math.min(100, potionGauge + dt * 1.25);
     }
 
     if (tntState.active) {
@@ -455,13 +575,21 @@ window.HoriHori.Engine = (function () {
     var changed = false;
     if (activeBuffs.goldenRemain > 0) {
       activeBuffs.goldenRemain = Math.max(0, activeBuffs.goldenRemain - dt);
+      if (activeBuffs.goldenRemain === 0) {
+        activeBuffs.goldenStacks = 0;
+      }
       changed = true;
     }
     if (activeBuffs.enchantedRemain > 0) {
       activeBuffs.enchantedRemain = Math.max(0, activeBuffs.enchantedRemain - dt);
       changed = true;
     }
+    if (activeBuffs.overchargeRemain > 0) {
+      activeBuffs.overchargeRemain = Math.max(0, activeBuffs.overchargeRemain - dt);
+      changed = true;
+    }
 
+    var s = State.get();
     if (floatingApple) {
       floatingApple.age += dt;
       floatingApple.life -= dt;
@@ -470,14 +598,27 @@ window.HoriHori.Engine = (function () {
       if (floatingApple.life <= 0) {
         floatingApple = null;
       }
-    } else {
-      var s = State.get();
-      if (s.introSeen) {
-        nextAppleTimer -= dt;
-        if (nextAppleTimer <= 0) {
-          spawnFloatingApple();
-          var appleRange = State.getAppleIntervalRange(s);
-          nextAppleTimer = randRange(appleRange.min, appleRange.max);
+    } else if (s.introSeen) {
+      nextAppleTimer -= dt;
+      if (nextAppleTimer <= 0) {
+        spawnFloatingApple();
+        var appleRange = State.getAppleIntervalRange(s);
+        nextAppleTimer = randRange(appleRange.min, appleRange.max);
+      }
+    }
+
+    var maxSf = DATA.SILVERFISH_MAX_COUNT || 5;
+    var minSfDepth = DATA.SILVERFISH_MIN_DEPTH || 100;
+    if (s.introSeen && s.depth >= minSfDepth && State.getDps(s, activeBuffs) > 0) {
+      var sfCount = Array.isArray(s.silverfish) ? s.silverfish.length : 0;
+      if (sfCount < maxSf) {
+        nextSilverfishTimer -= dt;
+        if (nextSilverfishTimer <= 0) {
+          if (spawnSilverfish(s)) {
+            State.save();
+            changed = true;
+          }
+          nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
         }
       }
     }
@@ -584,8 +725,10 @@ window.HoriHori.Engine = (function () {
     s.prestige.totalStars += gained;
 
     State.createResetRunState(s);
-    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
     floatingApple = null;
+    potionGauge = 0;
+    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     comboCount = 0;
     comboTimer = 0;
     tntState = { active: false, hits: 0, autoAccum: 0 };
@@ -655,7 +798,7 @@ window.HoriHori.Engine = (function () {
     Sound.unlock();
     var s = State.get();
     var reward = pendingOfflineReward;
-    addCoins(s, reward.coins);
+    addCoins(s, reward.coins, { bypassSilverfish: true });
     pendingOfflineReward = null;
 
     checkMissionsAndClear(s);
@@ -693,11 +836,13 @@ window.HoriHori.Engine = (function () {
 
   function resetGame() {
     pendingOfflineReward = null;
-    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
     floatingApple = null;
+    potionGauge = 0;
     comboCount = 0;
     comboTimer = 0;
     nextAppleTimer = randRange(DATA.APPLE_MIN_SEC, DATA.APPLE_MAX_SEC);
+    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     blocksUntilTnt = randInt(DATA.TNT_MIN_BLOCKS, DATA.TNT_MAX_BLOCKS);
     tntState = { active: false, hits: 0, autoAccum: 0 };
     eventQueue.length = 0;
@@ -723,7 +868,7 @@ window.HoriHori.Engine = (function () {
 
   function debugAddCoins(amount) {
     var s = State.get();
-    addCoins(s, amount);
+    addCoins(s, amount, { bypassSilverfish: true });
     checkMissionsAndClear(s);
     State.save();
     notifyUI();
@@ -732,7 +877,7 @@ window.HoriHori.Engine = (function () {
   function debugMultiplyCoins(factor) {
     var s = State.get();
     var addAmount = s.coins > 0 ? s.coins * (factor - 1) : 100;
-    addCoins(s, addAmount);
+    addCoins(s, addAmount, { bypassSilverfish: true });
     checkMissionsAndClear(s);
     State.save();
     notifyUI();
@@ -785,11 +930,25 @@ window.HoriHori.Engine = (function () {
     var chosen = pool[Math.floor(Math.random() * pool.length)];
     s.treasures.push(chosen.id);
     s.hasUnreadTreasure = true;
+    State.syncUnlockedAbilities(s);
     Sound.playLucky();
     pushEvent("treasure_found", chosen);
     State.save();
     notifyUI("treasure_found");
     return chosen;
+  }
+
+  function debugSpawnSilverfish() {
+    var s = State.get();
+    if (spawnSilverfish(s)) {
+      State.save();
+      notifyUI();
+    }
+  }
+
+  function debugFillPotion() {
+    potionGauge = 100;
+    notifyUI();
   }
 
   function loop(timestamp) {
@@ -849,7 +1008,8 @@ window.HoriHori.Engine = (function () {
     var blockDef = State.getBlockForDepth(s.depth);
     var biomeDef = State.getBiomeForDepth(s.depth);
     var crackStage = getCrackStage(s.currentBlockHp, maxHp);
-    var feverSpeed = activeBuffs.enchantedRemain > 0 ? 2.1 : (activeBuffs.goldenRemain > 0 ? 1.5 : 1.0);
+    var baseSpeed = activeBuffs.enchantedRemain > 0 ? 2.1 : (activeBuffs.goldenRemain > 0 ? 1.5 : 1.0);
+    var feverSpeed = activeBuffs.overchargeRemain > 0 ? Math.min(4.5, baseSpeed * 3) : baseSpeed;
     var renderDt = Math.min(0.15, realDt * Math.min(debugState.speedMult, 3));
 
     Render.render(s, blockDef, biomeDef, crackStage, renderDt, {
@@ -867,11 +1027,13 @@ window.HoriHori.Engine = (function () {
 
     var appleRange = State.getAppleIntervalRange(s);
     nextAppleTimer = randRange(appleRange.min, appleRange.max);
+    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     var tntRange = State.getTntBlocksRange(s);
     blocksUntilTnt = randInt(tntRange.min, tntRange.max);
     tntState = { active: false, hits: 0, autoAccum: 0 };
-    activeBuffs = { goldenRemain: 0, enchantedRemain: 0 };
+    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
     floatingApple = null;
+    potionGauge = 0;
     comboCount = 0;
     comboTimer = 0;
 
@@ -913,6 +1075,8 @@ window.HoriHori.Engine = (function () {
     getTntState: function () { return tntState; },
     getFloatingApple: function () { return floatingApple; },
     getComboCount: function () { return comboCount; },
+    getPotionState: function () { return { gauge: potionGauge, ready: potionGauge >= 100 }; },
+    usePotion: usePotion,
     activateAppleBuff: activateAppleBuff,
     spawnTntForTest: function () { tntState = { active: true, hits: 0, autoAccum: 0 }; },
     getPendingOfflineReward: getPendingOfflineReward,
@@ -929,6 +1093,8 @@ window.HoriHori.Engine = (function () {
     debugWarpDepth: debugWarpDepth,
     debugSpawnTnt: debugSpawnTnt,
     debugSpawnApple: debugSpawnApple,
-    debugDiscoverTreasure: debugDiscoverTreasure
+    debugDiscoverTreasure: debugDiscoverTreasure,
+    debugSpawnSilverfish: debugSpawnSilverfish,
+    debugFillPotion: debugFillPotion
   };
 })();

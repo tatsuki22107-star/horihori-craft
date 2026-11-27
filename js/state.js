@@ -32,7 +32,7 @@ window.HoriHori.State = (function () {
     var list = [];
     for (var i = 0; i < DATA.ABILITIES.length; i++) {
       var ab = DATA.ABILITIES[i];
-      if (!ab.unlockDepth && !ab.requiresHelper) {
+      if (!ab.unlockDepth && !ab.requiresHelper && !ab.unlockTreasures) {
         list.push(ab.id);
       }
     }
@@ -62,6 +62,7 @@ window.HoriHori.State = (function () {
       helpers: createDefaultHelpers(),
       enchants: [],
       treasures: [],
+      silverfish: [],
       prestige: {
         count: 0,
         netherStars: 0,
@@ -251,6 +252,37 @@ window.HoriHori.State = (function () {
     }
     merged.treasures = validTreasures;
     merged.hasUnreadTreasure = Boolean(merged.hasUnreadTreasure);
+    syncUnlockedAbilities(merged);
+
+    // silverfish のサニタイズ
+    var validSf = [];
+    var usedSlots = {};
+    var maxSf = DATA.SILVERFISH_MAX_COUNT || 5;
+    if (Array.isArray(merged.silverfish)) {
+      for (var sfIdx = 0; sfIdx < merged.silverfish.length && validSf.length < maxSf; sfIdx++) {
+        var sfRaw = merged.silverfish[sfIdx];
+        if (!isPlainObject(sfRaw)) {
+          continue;
+        }
+        var slot = (typeof sfRaw.slot === "number" && isFinite(sfRaw.slot)) ? Math.floor(sfRaw.slot) : -1;
+        if (slot < 0 || slot >= maxSf || usedSlots[slot]) {
+          for (var cand = 0; cand < maxSf; cand++) {
+            if (!usedSlots[cand]) {
+              slot = cand;
+              break;
+            }
+          }
+        }
+        if (slot < 0 || slot >= maxSf || usedSlots[slot]) {
+          continue;
+        }
+        usedSlots[slot] = true;
+        var stored = (typeof sfRaw.storedCoins === "number" && isFinite(sfRaw.storedCoins) && sfRaw.storedCoins >= 0) ? sfRaw.storedCoins : 0;
+        var hits = (typeof sfRaw.hits === "number" && isFinite(sfRaw.hits) && sfRaw.hits >= 0) ? Math.min(2, Math.floor(sfRaw.hits)) : 0;
+        validSf.push({ slot: slot, storedCoins: stored, hits: hits });
+      }
+    }
+    merged.silverfish = validSf;
 
     // discoveredBiomes の補完
     var biomesList = Array.isArray(merged.discoveredBiomes) ? merged.discoveredBiomes.slice() : ["plains"];
@@ -396,16 +428,29 @@ window.HoriHori.State = (function () {
     return null;
   }
 
+  function meetsAbilityUnlockCondition(ab, s, treasureCount, hasHelper) {
+    var condMet = true;
+    if (ab.unlockDepth && ab.unlockTreasures) {
+      condMet = (s.depth >= ab.unlockDepth) || (treasureCount >= ab.unlockTreasures);
+    } else if (ab.unlockDepth) {
+      condMet = s.depth >= ab.unlockDepth;
+    } else if (ab.unlockTreasures) {
+      condMet = treasureCount >= ab.unlockTreasures;
+    }
+    return condMet && (!ab.requiresHelper || hasHelper);
+  }
+
   function syncUnlockedAbilities(state) {
     var s = state || get();
     if (!Array.isArray(s.unlockedAbilities)) {
       s.unlockedAbilities = createDefaultUnlockedAbilities();
     }
     var hasHelper = getBaseDps(s) > 0;
+    var treasureCount = Array.isArray(s.treasures) ? s.treasures.length : 0;
     for (var i = 0; i < DATA.ABILITIES.length; i++) {
       var ab = DATA.ABILITIES[i];
       var lv = (s.abilities && s.abilities[ab.id]) || 0;
-      var met = (!ab.unlockDepth || s.depth >= ab.unlockDepth) && (!ab.requiresHelper || hasHelper);
+      var met = meetsAbilityUnlockCondition(ab, s, treasureCount, hasHelper);
       if ((met || lv > 0) && s.unlockedAbilities.indexOf(ab.id) === -1) {
         s.unlockedAbilities.push(ab.id);
       }
@@ -419,14 +464,15 @@ window.HoriHori.State = (function () {
     if (!def) {
       return false;
     }
-    if (!def.unlockDepth && !def.requiresHelper) {
+    if (!def.unlockDepth && !def.requiresHelper && !def.unlockTreasures) {
       return true;
     }
     if (Array.isArray(s.unlockedAbilities) && s.unlockedAbilities.indexOf(abilityId) !== -1) {
       return true;
     }
     var hasHelper = getBaseDps(s) > 0;
-    return Boolean((!def.unlockDepth || s.depth >= def.unlockDepth) && (!def.requiresHelper || hasHelper));
+    var treasureCount = Array.isArray(s.treasures) ? s.treasures.length : 0;
+    return Boolean(meetsAbilityUnlockCondition(def, s, treasureCount, hasHelper));
   }
 
   function getHpReduceRate(state) {
@@ -618,6 +664,70 @@ window.HoriHori.State = (function () {
     return 1 + getTreasureBonusPercent(state) / 100;
   }
 
+  function getTabletTierMultiplier(abilityId, state) {
+    var s = state || get();
+    var def = getAbilityDef(abilityId);
+    if (!def || !def.ratePerTreasure) {
+      return 1;
+    }
+    var lv = (s.abilities && s.abilities[abilityId]) || 0;
+    if (lv <= 0) {
+      return 1;
+    }
+    var found = Array.isArray(s.treasures) ? s.treasures.length : 0;
+    return 1 + lv * found * def.ratePerTreasure;
+  }
+
+  function getTabletMultiplier(state) {
+    var s = state || get();
+    return (
+      getTabletTierMultiplier("tabletBasic", s) *
+      getTabletTierMultiplier("tabletMid", s) *
+      getTabletTierMultiplier("tabletMaster", s)
+    );
+  }
+
+  function getSilverfishReturnMultiplier(state) {
+    var s = state || get();
+    var found = Array.isArray(s.treasures) ? s.treasures.length : 0;
+    var total = DATA.TREASURES.length || 100;
+    var ratio = Math.max(0, Math.min(1, found / total));
+    var base = DATA.SILVERFISH_RETURN_BASE || 1.4;
+    var max = DATA.SILVERFISH_RETURN_MAX || 1.8;
+    return Number((base + (max - base) * ratio).toFixed(4));
+  }
+
+  function getHelperSynergyInfo(helperId, state) {
+    var s = state || get();
+    var list = DATA.HELPER_SYNERGIES || [];
+    for (var i = 0; i < list.length; i++) {
+      var pair = list[i];
+      if (pair.a !== helperId && pair.b !== helperId) {
+        continue;
+      }
+      var isA = pair.a === helperId;
+      var partnerId = isA ? pair.b : pair.a;
+      var minCount = pair.minCount || 15;
+      var selfCount = (s.helpers && s.helpers[helperId]) || 0;
+      var partnerCount = (s.helpers && s.helpers[partnerId]) || 0;
+      var active = selfCount >= minCount && partnerCount >= minCount;
+      var perPartner = isA ? pair.bToA : pair.aToB;
+      var bonusRate = active ? partnerCount * perPartner : 0;
+      return {
+        partnerId: partnerId,
+        active: active,
+        bonusRate: bonusRate,
+        minCount: minCount
+      };
+    }
+    return null;
+  }
+
+  function getHelperSynergyBonus(helperId, state) {
+    var info = getHelperSynergyInfo(helperId, state);
+    return (info && info.active) ? info.bonusRate : 0;
+  }
+
   function getPrestigeSkillLevel(state, skillId) {
     var s = state || get();
     if (!s.prestige || !s.prestige.skills) {
@@ -691,12 +801,24 @@ window.HoriHori.State = (function () {
     return DATA.OFFLINE_RATES[idx];
   }
 
+  function getActiveGoldMultiplier(s, buffs) {
+    if (!buffs || !(buffs.goldenRemain > 0)) {
+      return 1;
+    }
+    var fever = getFeverStats(s);
+    var stacks = Math.max(1, buffs.goldenStacks || 1);
+    return Math.pow(fever.goldMult, stacks);
+  }
+
+  function getOverchargeMultiplier(buffs) {
+    return (buffs && buffs.overchargeRemain > 0) ? (DATA.POTION_OVERCHARGE_MULT || 3) : 1;
+  }
+
   function getFinalBreakReward(depth, state, buffs) {
     var s = state || get();
     var base = getBreakReward(depth);
-    var fever = getFeverStats(s);
-    var goldMult = (buffs && buffs.goldenRemain > 0) ? fever.goldMult : 1;
-    return Math.max(1, Math.round(base * getSellMultiplier(s) * getTreasureMultiplier(s) * goldMult));
+    var goldMult = getActiveGoldMultiplier(s, buffs);
+    return Math.max(1, Math.round(base * getSellMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * goldMult));
   }
 
   function getHelperCost(helperId, count) {
@@ -741,9 +863,10 @@ window.HoriHori.State = (function () {
     if (count <= 0) {
       return 0;
     }
-    var fever = getFeverStats(s);
-    var goldMult = (buffs && buffs.goldenRemain > 0) ? fever.goldMult : 1;
-    return count * def.baseDps * getHelperMilestoneMultiplier(count, s) * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getPrestigeMultiplier(s) * goldMult;
+    var goldMult = getActiveGoldMultiplier(s, buffs);
+    var overchargeMult = getOverchargeMultiplier(buffs);
+    var synergyMult = 1 + getHelperSynergyBonus(helperId, s);
+    return count * def.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
   }
 
   function getBaseDps(state) {
@@ -756,7 +879,8 @@ window.HoriHori.State = (function () {
       var hd = DATA.HELPERS[i];
       var count = s.helpers[hd.id] || 0;
       if (count > 0) {
-        total += count * hd.baseDps * getHelperMilestoneMultiplier(count, s);
+        var synergyMult = 1 + getHelperSynergyBonus(hd.id, s);
+        total += count * hd.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult;
       }
     }
     return total;
@@ -768,9 +892,9 @@ window.HoriHori.State = (function () {
     if (base <= 0) {
       return 0;
     }
-    var fever = getFeverStats(s);
-    var goldMult = (buffs && buffs.goldenRemain > 0) ? fever.goldMult : 1;
-    return base * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getPrestigeMultiplier(s) * goldMult;
+    var goldMult = getActiveGoldMultiplier(s, buffs);
+    var overchargeMult = getOverchargeMultiplier(buffs);
+    return base * getHelperCheerMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
   }
 
   function getClickPower(state, buffs, comboCount) {
@@ -795,15 +919,16 @@ window.HoriHori.State = (function () {
     }
 
     var treasureMult = getTreasureMultiplier(s);
+    var tabletMult = getTabletMultiplier(s);
     var prestigeMult = getPrestigeMultiplier(s);
     var comboMult = getComboMultiplier(s, comboCount || 0);
     var fever = getFeverStats(s);
-    var goldMult = (buffs && buffs.goldenRemain > 0) ? fever.goldMult : 1;
+    var goldMult = getActiveGoldMultiplier(s, buffs);
     var enchMult = (buffs && buffs.enchantedRemain > 0) ? fever.enchMult : 1;
 
     var dpsWithBuffs = getDps(s, buffs);
     var totalSynergy = getSynergyRate(s) + enchantSynergy;
-    var baseClick = (1 + armLv) * pickaxeMultiplier * enchantMult * treasureMult * prestigeMult * goldMult * comboMult;
+    var baseClick = (1 + armLv) * pickaxeMultiplier * enchantMult * treasureMult * tabletMult * prestigeMult * goldMult * comboMult;
     return Math.max(1, Math.floor((baseClick + (dpsWithBuffs * totalSynergy)) * enchMult));
   }
 
@@ -936,10 +1061,15 @@ window.HoriHori.State = (function () {
     getHelperCost: getHelperCost,
     getHelperMilestoneMultiplier: getHelperMilestoneMultiplier,
     getHelperNextMilestone: getHelperNextMilestone,
+    getHelperSynergyInfo: getHelperSynergyInfo,
+    getHelperSynergyBonus: getHelperSynergyBonus,
     getHelperDps: getHelperDps,
     getTreasureDef: getTreasureDef,
     getTreasureBonusPercent: getTreasureBonusPercent,
     getTreasureMultiplier: getTreasureMultiplier,
+    getTabletTierMultiplier: getTabletTierMultiplier,
+    getTabletMultiplier: getTabletMultiplier,
+    getSilverfishReturnMultiplier: getSilverfishReturnMultiplier,
     getPrestigeSkillDef: getPrestigeSkillDef,
     getPrestigeSkillLevel: getPrestigeSkillLevel,
     getPrestigeSkillCost: getPrestigeSkillCost,
