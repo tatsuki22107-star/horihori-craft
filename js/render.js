@@ -108,10 +108,10 @@ window.HoriHori.Render = (function () {
   }
 
   function getBlockLayout() {
-    var scale = Math.max(5, Math.floor(Math.min(width, height) * 0.38 / 16));
+    var scale = Math.max(5, Math.min(7, Math.floor(Math.min(width, height) * 0.34 / 16)));
     var size = 16 * scale;
     var x = ((width - size) / 2) | 0;
-    var y = ((height - size) / 2 + 24) | 0;
+    var y = Math.max(108, ((height - size) * 0.40) | 0);
     return { scale: scale, size: size, x: x, y: y };
   }
 
@@ -166,13 +166,16 @@ window.HoriHori.Render = (function () {
   }
 
   function spawnFloatingText(x, y, text, color, isBig) {
+    var layout = getBlockLayout();
+    var minTextY = layout.y + 18;
+    var maxTextY = layout.y + layout.size - 8;
     var ft = textPool[textCursor];
     textCursor = (textCursor + 1) % TEXT_POOL_SIZE;
-    var life = isBig ? 1.05 : 0.58;
+    var life = isBig ? 0.95 : 0.55;
     ft.active = true;
     ft.x = x + (Math.random() - 0.5) * 18;
-    ft.y = y - 8;
-    ft.vy = isBig ? -80 : -56;
+    ft.y = Math.max(minTextY, Math.min(maxTextY, y - 4));
+    ft.vy = isBig ? -44 : -34;
     ft.text = text;
     ft.color = color || "#ffffff";
     ft.isBig = Boolean(isBig);
@@ -181,16 +184,17 @@ window.HoriHori.Render = (function () {
   }
 
   function spawnSoldCoin(x, y, bonusText) {
+    var layout = getBlockLayout();
     var fc = coinPool[coinCursor];
     coinCursor = (coinCursor + 1) % COIN_POOL_SIZE;
     fc.active = true;
     fc.x = x;
-    fc.y = y;
-    fc.vx = (Math.random() - 0.5) * 32;
-    fc.vy = -130;
+    fc.y = Math.max(layout.y + 20, Math.min(layout.y + layout.size - 10, y));
+    fc.vx = (Math.random() - 0.5) * 26;
+    fc.vy = -52;
     fc.bonusText = bonusText;
-    fc.life = 0.88;
-    fc.maxLife = 0.88;
+    fc.life = 0.85;
+    fc.maxLife = 0.85;
   }
 
   function triggerDepthScroll(steps) {
@@ -235,10 +239,10 @@ window.HoriHori.Render = (function () {
     spawnParticles(cx, cy, colors, 20, 1.35);
     spawnParticles(cx, cy, isLucky ? ["#ffd230", "#7cff6b", "#ffffff"] : ["#ffd230", "#fff59e"], isLucky ? 14 : 6, isLucky ? 1.55 : 1.2);
     if (bonusText) {
-      spawnSoldCoin(cx, cy - 16, "+" + bonusText);
+      spawnSoldCoin(cx, cy, "+" + bonusText);
     }
     if (isLucky && luckyLabel) {
-      spawnFloatingText(cx, cy - 52, luckyLabel, "#7cff6b", true);
+      spawnFloatingText(cx, cy - 4, luckyLabel, "#7cff6b", true);
     }
   }
 
@@ -264,10 +268,10 @@ window.HoriHori.Render = (function () {
 
     spawnParticles(cx, cy, ["#ff3824", "#ff8c1a", "#ffe047", "#ffffff"], 36, 1.8);
     if (boomLabel) {
-      spawnFloatingText(cx, cy - 46, boomLabel, "#ff6b4a", true);
+      spawnFloatingText(cx, cy - 4, boomLabel, "#ff6b4a", true);
     }
     if (bonusText) {
-      spawnSoldCoin(cx, cy - 12, "+" + bonusText);
+      spawnSoldCoin(cx, cy + 6, "+" + bonusText);
     }
   }
 
@@ -394,6 +398,10 @@ window.HoriHori.Render = (function () {
       p.y += p.vy * dt;
     }
 
+    var layout = getBlockLayout();
+    var minTextY = layout.y + 12;
+    var minCoinY = layout.y + 16;
+
     for (i = 0; i < TEXT_POOL_SIZE; i++) {
       var ft = textPool[i];
       if (!ft.active) {
@@ -404,7 +412,7 @@ window.HoriHori.Render = (function () {
         ft.active = false;
         continue;
       }
-      ft.y += ft.vy * dt;
+      ft.y = Math.max(minTextY, ft.y + ft.vy * dt);
     }
 
     for (i = 0; i < COIN_POOL_SIZE; i++) {
@@ -418,7 +426,7 @@ window.HoriHori.Render = (function () {
         continue;
       }
       fc.x += fc.vx * dt;
-      fc.y += fc.vy * dt;
+      fc.y = Math.max(minCoinY, fc.y + fc.vy * dt);
       fc.vy *= 0.97;
     }
   }
@@ -629,12 +637,10 @@ window.HoriHori.Render = (function () {
       }
     }
 
-    var leftMinX = wallW + 4;
-    var leftMaxX = layout.x - 14;
-    var rightMinX = layout.x + layout.size + 14;
-    var rightMaxX = width - wallW - 4;
-    var groundTop = Math.max(layout.y + 4, 128);
-    var groundBottom = Math.min(height - 18, layout.y + layout.size + 68);
+    var innerLeft = wallW + 4;
+    var innerRight = width - wallW - 4;
+    var groundTop = Math.max(layout.y + 4, 114);
+    var groundBottom = Math.min(height - 16, layout.y + layout.size + 64);
     var groundIdx = 0;
     var railIdx = 0;
     var airIdx = 0;
@@ -647,6 +653,9 @@ window.HoriHori.Render = (function () {
       var layer = getHelperLayer(hd.id);
       var size = getHelperSize(hd.id);
       var isCapped = entry.count > entry.displayCount;
+      var leftBoundMax = Math.max(innerLeft, layout.x - size - 2);
+      var rightBoundMin = Math.min(innerRight - size, layout.x + layout.size + 2);
+      var rightBoundMax = Math.max(rightBoundMin, innerRight - size);
 
       for (var k = 0; k < entry.displayCount; k++) {
         var isLead = isCapped && k === 0;
@@ -660,37 +669,37 @@ window.HoriHori.Render = (function () {
           var lane = Math.floor(groundIdx / 2);
           var col = lane % 3;
           var row = Math.floor(lane / 3) % 4;
-          var spanL = Math.max(8, leftMaxX - leftMinX - size);
-          var spanR = Math.max(8, rightMaxX - rightMinX - size);
+          var spanL = Math.max(0, leftBoundMax - innerLeft);
+          var spanR = Math.max(0, rightBoundMax - rightBoundMin);
           var tCol = (col + 0.5) / 3;
           var tRow = (row + 0.5) / 4;
-          var jitterX = ((entityIdx * 17) % 11) - 5;
+          var jitterX = ((entityIdx * 17) % 9) - 4;
           var jitterY = ((entityIdx * 13) % 9) - 4;
 
           if (onLeftSide) {
-            homeX = leftMinX + spanL * (1 - tCol) + jitterX;
+            homeX = Math.max(innerLeft, Math.min(leftBoundMax, innerLeft + spanL * (1 - tCol) + jitterX));
             side = 1;
           } else {
-            homeX = rightMinX + spanR * tCol + jitterX;
+            homeX = Math.max(rightBoundMin, Math.min(rightBoundMax, rightBoundMin + spanR * tCol + jitterX));
             side = -1;
           }
-          homeY = groundTop + (groundBottom - groundTop - size) * tRow + jitterY;
-          homeX = Math.max(wallW + 2, Math.min(width - wallW - size - 2, homeX));
+          homeY = groundTop + Math.max(8, groundBottom - groundTop - size) * tRow + jitterY;
           homeY = Math.max(groundTop, Math.min(height - size - 6, homeY));
           groundIdx += 1;
         } else if (layer === "rail") {
           var railLeft = (railIdx % 2 === 0);
           var railRow = Math.floor(railIdx / 2) % 3;
-          homeX = railLeft ? (wallW + 6) : (width - wallW - size - 6);
-          homeY = layout.y + 10 + railRow * 22;
+          homeX = railLeft ? innerLeft : rightBoundMax;
+          homeY = layout.y + 8 + railRow * 22;
           side = railLeft ? 1 : -1;
           railIdx += 1;
         } else {
           var airBand = airIdx % 3;
-          var airMinX = wallW + 6;
-          var airMaxX = width - wallW - size - 6;
-          homeX = airMinX + ((airIdx * 43) % Math.max(20, (airMaxX - airMinX) | 0));
-          homeY = Math.max(96, layout.y - 68) + airBand * 16;
+          var airMaxX = Math.max(innerLeft, innerRight - size);
+          homeX = innerLeft + ((airIdx * 43) % Math.max(16, (airMaxX - innerLeft) | 0));
+          var airMinY = Math.max(94, layout.y - 38);
+          var airMaxY = Math.max(airMinY + 6, layout.y - 12);
+          homeY = airMinY + ((airBand / 2) * (airMaxY - airMinY));
           side = (airIdx % 2 === 0) ? 1 : -1;
           airIdx += 1;
         }
@@ -726,6 +735,8 @@ window.HoriHori.Render = (function () {
       return;
     }
 
+    var innerLeft = wallW + 4;
+    var innerRight = width - wallW - 4;
     var cx = layout.x + layout.size * 0.5;
     var cy = layout.y + layout.size * 0.5 + scrollPx;
     var speedFactor = feverSpeed || 1;
@@ -754,15 +765,15 @@ window.HoriHori.Render = (function () {
 
       if (ent.layer === "ground") {
         var dirX = ent.side > 0 ? 1 : -1;
-        var targetX = ent.side > 0 ? (layout.x - ent.size + 4) : (layout.x + layout.size - 4);
-        var maxJump = Math.min(22, Math.abs(targetX - ent.homeX));
+        var targetX = ent.side > 0 ? (layout.x - ent.size + 2) : (layout.x + layout.size - 2);
+        var maxJump = Math.min(20, Math.abs(targetX - ent.homeX));
         var ox = 0;
         var hop = 0;
         if (t < 0.24) {
-          ox = -5 * (t / 0.24) * dirX;
+          ox = -4 * (t / 0.24) * dirX;
         } else if (t < 0.40) {
           var p = (t - 0.24) / 0.16;
-          ox = (-5 + (maxJump + 5) * p) * dirX;
+          ox = (-4 + (maxJump + 4) * p) * dirX;
           hop = -Math.sin(p * Math.PI) * 7;
         } else {
           if (!ent.hitTriggered) {
@@ -787,14 +798,14 @@ window.HoriHori.Render = (function () {
       } else if (ent.layer === "rail") {
         if (ent.id === "minecart") {
           var trackSpan = ent.side > 0
-            ? Math.max(10, layout.x - ent.size - (wallW + 4))
-            : Math.max(10, (width - wallW - ent.size - 4) - (layout.x + layout.size));
+            ? Math.max(8, layout.x - ent.size - innerLeft)
+            : Math.max(8, (innerRight - ent.size) - (layout.x + layout.size));
           var ping = t < 0.5 ? (t * 2) : ((1 - t) * 2);
           facingRight = ent.side > 0 ? (t < 0.5) : (t >= 0.5);
           if (ent.side > 0) {
-            drawX = (wallW + 4) + ping * trackSpan;
+            drawX = innerLeft + ping * trackSpan;
           } else {
-            drawX = (width - wallW - ent.size - 4) - ping * trackSpan;
+            drawX = (innerRight - ent.size) - ping * trackSpan;
           }
           drawY = ent.homeY + scrollPx * 0.3;
           if (t >= 0.48 && !ent.hitTriggered) {
@@ -807,8 +818,8 @@ window.HoriHori.Render = (function () {
           }
         } else {
           // エンドクリスタル：ふわふわ浮遊＆レーザービーム
-          drawX = ent.homeX + Math.sin(animClock * 2.2 + i) * 6;
-          drawY = ent.homeY + Math.cos(animClock * 3.1 + i) * 7;
+          drawX = ent.homeX + Math.sin(animClock * 2.2 + i) * 5;
+          drawY = ent.homeY + Math.cos(animClock * 3.1 + i) * 6;
           facingRight = drawX < cx;
           if (t >= 0.36 && !ent.hitTriggered) {
             ent.hitTriggered = true;
@@ -833,13 +844,13 @@ window.HoriHori.Render = (function () {
         }
       } else {
         // 上空エリア（ウィザー / エンダードラゴン）
-        var minAirX = wallW + 6;
-        var maxAirX = Math.max(minAirX + 20, width - wallW - ent.size - 6);
+        var minAirX = innerLeft;
+        var maxAirX = Math.max(minAirX + 16, innerRight - ent.size);
         var airWave = 0.5 + 0.5 * Math.sin(animClock * (1.35 * speedFactor) + i * 1.1);
         var prevWave = 0.5 + 0.5 * Math.sin((animClock - 0.05) * (1.35 * speedFactor) + i * 1.1);
         facingRight = airWave >= prevWave;
         drawX = minAirX + airWave * (maxAirX - minAirX);
-        drawY = ent.homeY + Math.sin(animClock * 4.2 + i) * 7;
+        drawY = ent.homeY + Math.sin(animClock * 4.2 + i) * 5;
         if (t >= 0.45 && !ent.hitTriggered) {
           ent.hitTriggered = true;
           if (helperParticleCooldown <= 0) {
@@ -851,6 +862,17 @@ window.HoriHori.Render = (function () {
 
       if (ent.popTimer > 0) {
         drawY -= Math.sin((ent.popTimer / 0.35) * Math.PI) * 16;
+      }
+
+      // 岩壁めり込み防止クランプ
+      if (ent.layer === "ground" || ent.layer === "rail") {
+        if (ent.side > 0) {
+          drawX = Math.max(innerLeft, Math.min(Math.max(innerLeft, layout.x - ent.size + 4), drawX));
+        } else {
+          drawX = Math.max(Math.min(innerRight - ent.size, layout.x + layout.size - 4), Math.min(innerRight - ent.size, drawX));
+        }
+      } else {
+        drawX = Math.max(innerLeft, Math.min(Math.max(innerLeft, innerRight - ent.size), drawX));
       }
 
       var ix = drawX | 0;

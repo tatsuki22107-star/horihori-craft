@@ -451,6 +451,7 @@ window.HoriHori.UI = (function () {
     var frag = document.createDocumentFragment();
     var guideEl = createEl("div", "tutorial-pointer-badge");
     guideEl.style.display = "none";
+    guideEl.style.order = "-1";
     frag.appendChild(guideEl);
 
     var items = [];
@@ -510,10 +511,14 @@ window.HoriHori.UI = (function () {
     for (var i = 0; i < cache.items.length; i++) {
       var row = cache.items[i];
       var px = row.def;
+      var isEquipped = s.pickaxeLevel === px.level;
       var isOwned = s.pickaxeLevel >= px.level;
       var isNext = px.level === s.pickaxeLevel + 1;
       var canBuy = !isOwned && s.coins >= px.cost;
       var isTutorialTarget = Boolean(guide && guide.kind === "buy_pickaxe" && px.level === guide.targetLevel && canBuy);
+
+      // 現在装備中(0) → 未購入(1+lv) → 古い所持済み(100+lv) の順に並べる
+      row.card.style.order = isEquipped ? "0" : (!isOwned ? String(1 + px.level) : String(100 + px.level));
 
       var multStr = px.multiplier === 2.5 ? "×2.5" : ("×" + Format.formatNumber(px.multiplier, hira));
       row.nameEl.textContent = hira ? px.nameHira : px.nameKanji;
@@ -524,7 +529,7 @@ window.HoriHori.UI = (function () {
 
       if (isOwned) {
         row.btn.disabled = true;
-        row.btn.textContent = t.equipped;
+        row.btn.textContent = isEquipped ? t.equippedNow : t.equipped;
         row.btn.classList.add("owned-btn");
         row.btn.classList.remove("can-buy");
         row.btn.classList.remove("tutorial-highlight");
