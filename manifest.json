@@ -7,6 +7,7 @@
   "orientation": "portrait",
   "background_color": "#14110e",
   "theme_color": "#14110e",
+  "lang": "ja",
   "icons": [
     {
       "src": "./icon.svg",
