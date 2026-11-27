@@ -2522,9 +2522,13 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  min-width: 34px;
   height: 30px;
-  font-size: 14px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
   background: linear-gradient(135deg, #311042, #7c3aed, #38bdf8);
   border: 2px solid #f0abfc;
   box-shadow: 0 0 8px rgba(232, 121, 249, 0.85);
@@ -2532,6 +2536,20 @@ body {
 
 .bigbang-badge.hidden {
   display: none;
+}
+
+@keyframes bigbang-stat-blink {
+  0%, 100% { color: #ff385c; transform: scale(1); }
+  50% { color: #ffffff; transform: scale(1.06); }
+}
+
+.bigbang-collapse {
+  animation: overflow-banner-glitch 0.14s infinite;
+}
+
+.bigbang-collapse .stat-value {
+  color: #ff385c;
+  animation: bigbang-stat-blink 0.24s infinite;
 }
 
 .bigbang-card {

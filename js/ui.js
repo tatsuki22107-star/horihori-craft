@@ -1281,8 +1281,7 @@ window.HoriHori.UI = (function () {
     els.btnDoPrestige.classList.toggle("hidden", gained <= 0);
     els.btnDoPrestige.disabled = gained <= 0;
     if (els.btnBigbangPrestige) {
-      els.btnBigbangPrestige.classList.toggle("hidden", !s.bigBangReached);
-      els.btnBigbangPrestige.textContent = t.bigBangPrestigeBtn;
+      els.btnBigbangPrestige.classList.add("hidden");
     }
     els.btnDepartWorld.textContent = t.prestigeDepartBtn;
 
@@ -1372,17 +1371,27 @@ window.HoriHori.UI = (function () {
     els.muryotaisuModal.classList.remove("hidden");
   }
 
-  function renderBigBangModal(t) {
+  function renderBigBangModal(t, s) {
     if (!els.bigbangModal) {
       return;
+    }
+    var bbSeq = Engine.getBigBangSequence ? Engine.getBigBangSequence() : null;
+    if (bbSeq && bbSeq.active && bbSeq.modalReady) {
+      bigBangModalOpen = true;
     }
     if (!bigBangModalOpen) {
       els.bigbangModal.classList.add("hidden");
       return;
     }
+    var curCount = s ? Math.max(Math.floor(State.safeNum(s.bigBangCount, 0)), Math.floor(State.safeNum(s.prestige && s.prestige.bigBangCount, 0))) : 0;
+    var nextMult = Math.pow(DATA.BIG_BANG_COIN_MULT_BASE || 10, curCount + 1);
+    var hira = Boolean(s && s.settings && s.settings.hiraganaMode);
     els.bigbangTitle.textContent = t.bigBangTitle;
     els.bigbangSub.textContent = t.bigBangSub;
-    els.bigbangDesc.textContent = t.bigBangDesc;
+    els.bigbangDesc.textContent = t.bigBangDesc.replace("{mult}", Format.formatNumber(nextMult, hira));
+    if (els.btnBigbangOk) {
+      els.btnBigbangOk.textContent = t.bigBangRestartBtn;
+    }
     els.bigbangModal.classList.remove("hidden");
   }
 
@@ -1556,8 +1565,17 @@ window.HoriHori.UI = (function () {
         clearModalOpen = true;
       } else if (ev.type === "muryotaisu_reached") {
         muryotaisuOpen = true;
-      } else if (ev.type === "big_bang_reached") {
+      } else if (ev.type === "big_bang_start") {
+        prestigeOpen = false;
+        bigBangModalOpen = false;
+      } else if (ev.type === "big_bang_modal" || ev.type === "big_bang_reached") {
         bigBangModalOpen = true;
+      } else if (ev.type === "big_bang_restarted") {
+        bigBangModalOpen = false;
+        prestigeOpen = false;
+        muryotaisuOpen = false;
+        clearModalOpen = false;
+        mapOpen = false;
       } else if (ev.type === "overflow_explode") {
         if (els.app) {
           els.app.classList.remove("overflow-shake");
@@ -1660,8 +1678,9 @@ window.HoriHori.UI = (function () {
       }
     }
 
+    var safeFill = Number.isFinite(fillPct) ? Math.max(0, Math.min(100, fillPct)) : 0;
     els.feverBarText.textContent = labelText;
-    els.feverBarFill.style.width = Math.max(0, Math.min(100, fillPct)).toFixed(1) + "%";
+    els.feverBarFill.style.width = safeFill.toFixed(1) + "%";
   }
 
   function updatePotionUI(s, t) {
@@ -1793,8 +1812,15 @@ window.HoriHori.UI = (function () {
     // ヘッダー転生ボタン＆王冠＆ビッグバンバッジ＆転生チュートリアル導線
     var isSealed = State.isSealedBedrock ? State.isSealedBedrock(s) : false;
     var showPrestigeTutorial = Boolean(s.introSeen && !s.prestigeTutorialDone && (isSealed || (State.isPrestigeUnlocked(s) && State.calcPendingNetherStars(s) >= 1)));
+    var bbCount = Math.max(
+      Math.floor(State.safeNum(s.bigBangCount, 0)),
+      Math.floor(State.safeNum(s.prestige && s.prestige.bigBangCount, 0))
+    );
     if (els.bigbangBadge) {
-      els.bigbangBadge.classList.toggle("hidden", !s.bigBangReached);
+      els.bigbangBadge.classList.toggle("hidden", bbCount <= 0);
+      if (bbCount > 0) {
+        els.bigbangBadge.textContent = "🌌×" + bbCount;
+      }
     }
     els.crownBadge.classList.toggle("hidden", !s.muryotaisuReached);
     els.btnOpenPrestige.classList.toggle("hidden", !State.isPrestigeUnlocked(s));
@@ -1811,10 +1837,22 @@ window.HoriHori.UI = (function () {
     els.labelPower.textContent = t.power;
     els.labelDps.textContent = t.dps;
 
-    els.valCoins.textContent = Format.formatNumber(s.coins, hira);
+    var bbSeq = Engine.getBigBangSequence ? Engine.getBigBangSequence() : { active: false, phase: "idle", elapsed: 0 };
+    var isBbCollapse = Boolean(bbSeq.active && bbSeq.phase === "collapse");
+    if (els.app) {
+      els.app.classList.toggle("bigbang-collapse", isBbCollapse);
+    }
+    if (isBbCollapse) {
+      var glitchText = bbSeq.elapsed < 0.4 ? "999999..." : (bbSeq.elapsed < 0.8 ? "ERROR" : "∞ OVERFLOW");
+      els.valCoins.textContent = glitchText;
+      els.valPower.textContent = glitchText;
+      els.valDps.textContent = glitchText;
+    } else {
+      els.valCoins.textContent = Format.formatNumber(s.coins, hira);
+      els.valPower.textContent = Format.formatNumber(State.getClickPower(s, buffs, Engine.getComboCount()), hira);
+      els.valDps.textContent = Format.formatNumber(totalDps, hira) + "/s";
+    }
     els.valDepth.textContent = Format.formatNumber(s.depth, hira) + "m";
-    els.valPower.textContent = Format.formatNumber(State.getClickPower(s, buffs, Engine.getComboCount()), hira);
-    els.valDps.textContent = Format.formatNumber(totalDps, hira) + "/s";
     els.btnToggleLang.textContent = t.langShort;
 
     // 常設「つぎの もくひょう」エリア＋7ワールドステップ
@@ -1826,7 +1864,8 @@ window.HoriHori.UI = (function () {
     if (nextBiome) {
       var remain = Math.max(0, nextBiome.minDepth - s.depth);
       var span = Math.max(1, nextBiome.minDepth - biomeDef.minDepth);
-      var progress = Math.max(0, Math.min(100, ((s.depth - biomeDef.minDepth) / span) * 100));
+      var rawProgress = Number.isFinite(span) && span > 0 ? ((s.depth - biomeDef.minDepth) / span) * 100 : 0;
+      var progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(100, rawProgress)) : 0;
       var nextName = hira ? nextBiome.nameHira : nextBiome.nameKanji;
       els.goalText.textContent = t.nextWorldPrefix + nextName + t.nextWorldSuffix + Format.formatNumber(remain, hira) + "m";
       els.goalBarFill.style.width = progress.toFixed(1) + "%";
@@ -1852,7 +1891,9 @@ window.HoriHori.UI = (function () {
       els.hpBarFill.classList.add("low");
       els.hpBarText.textContent = "TNT " + tnt.hits + " / " + DATA.TNT_HITS_NEEDED;
     } else {
-      var ratio = Math.max(0, Math.min(100, (s.currentBlockHp / maxHp) * 100));
+      var rawRatio = (!Number.isFinite(s.currentBlockHp) || !Number.isFinite(maxHp) || maxHp <= 0) ? 0 : (s.currentBlockHp / maxHp);
+      var clampedRatio = Math.max(0, Math.min(1, rawRatio));
+      var ratio = clampedRatio * 100;
       els.blockName.textContent = secRuntime.isMimicBlock ? t.mimicBlockName : (hira ? blockDef.nameHira : blockDef.nameKanji);
       els.hpBarFill.style.width = ratio.toFixed(1) + "%";
       if (ratio <= 25) {
@@ -1899,7 +1940,7 @@ window.HoriHori.UI = (function () {
     renderClearModal(s, t);
     renderPrestigeScreen(s, t);
     renderMuryotaisuModal(t);
-    renderBigBangModal(t);
+    renderBigBangModal(t, s);
     renderTreasureModal(s, t);
 
     // タブ文字＆通知バッジ
@@ -2096,6 +2137,22 @@ window.HoriHori.UI = (function () {
     if (els.btnBigbangOk) {
       els.btnBigbangOk.addEventListener("click", function () {
         bigBangModalOpen = false;
+        if (Engine.confirmBigBangRestart) {
+          Engine.confirmBigBangRestart();
+        }
+        if (els.portalTransition) {
+          els.portalTransition.classList.remove("hidden");
+          void els.portalTransition.offsetWidth;
+          if (portalTransTimer) {
+            clearTimeout(portalTransTimer);
+          }
+          portalTransTimer = setTimeout(function () {
+            portalTransTimer = null;
+            if (els.portalTransition) {
+              els.portalTransition.classList.add("hidden");
+            }
+          }, 720);
+        }
         updateUI();
       });
     }

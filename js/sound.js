@@ -652,6 +652,71 @@ window.HoriHori.Sound = (function () {
     }
   }
 
+  function playBigBangAlarm() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    for (var i = 0; i < 6; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.18;
+      osc.type = i % 2 === 0 ? "sawtooth" : "square";
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 880 : 622.25, t);
+      osc.frequency.exponentialRampToValueAtTime(1174.66, t + 0.14);
+      softAttackGain(gain, 0.2, t, t + 0.15);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    }
+  }
+
+  function playBigBangFanfare() {
+    if (!enabled) {
+      return;
+    }
+    var audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    if (audio.state === "suspended") {
+      audio.resume().catch(function () {});
+    }
+    var now = audio.currentTime;
+    var subOsc = audio.createOscillator();
+    var subGain = audio.createGain();
+    subOsc.type = "sine";
+    subOsc.frequency.setValueAtTime(130.81, now);
+    subOsc.frequency.exponentialRampToValueAtTime(65.41, now + 0.8);
+    softAttackGain(subGain, 0.3, now, now + 0.85);
+    subOsc.connect(subGain);
+    subGain.connect(masterGain);
+    subOsc.start(now);
+    subOsc.stop(now + 0.88);
+
+    var arpeggio = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51];
+    for (var i = 0; i < arpeggio.length; i++) {
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      var t = now + i * 0.08;
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(arpeggio[i], t);
+      softAttackGain(gain, 0.18, t, t + 0.55);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    }
+  }
+
   return {
     unlock: unlock,
     setEnabled: setEnabled,
@@ -670,6 +735,8 @@ window.HoriHori.Sound = (function () {
     playSecret: playSecret,
     playCoinRain: playCoinRain,
     playJackpot: playJackpot,
+    playBigBangAlarm: playBigBangAlarm,
+    playBigBangFanfare: playBigBangFanfare,
     _getScaleStep: function () { return coinScaleStep; }
   };
 })();

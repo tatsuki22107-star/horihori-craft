@@ -4,6 +4,15 @@ window.HoriHori.State = (function () {
   var DATA = window.HoriHori.DATA;
   var current = null;
 
+  function safeNum(val, fallback) {
+    var fb = (typeof fallback === "number" && Number.isFinite(fallback)) ? fallback : 0;
+    return (typeof val === "number" && Number.isFinite(val)) ? val : fb;
+  }
+
+  function isOverflowValue(val) {
+    return typeof val === "number" && (!Number.isFinite(val) || val >= (DATA.BIG_BANG_THRESHOLD || 1e305));
+  }
+
   function createDefaultHelpers() {
     var map = {};
     for (var i = 0; i < DATA.HELPERS.length; i++) {
@@ -57,6 +66,7 @@ window.HoriHori.State = (function () {
       gameCleared: false,
       muryotaisuReached: false,
       bigBangReached: false,
+      bigBangCount: 0,
       prestigeUnlockedNotified: false,
       prestigeTutorialDone: false,
       discoveredBiomes: ["plains"],
@@ -157,6 +167,33 @@ window.HoriHori.State = (function () {
     return null;
   }
 
+  function repairAgainstTemplate(rawVal, tplVal) {
+    if (typeof tplVal === "number") {
+      return safeNum(rawVal, tplVal);
+    }
+    if (typeof tplVal === "boolean") {
+      return typeof rawVal === "boolean" ? rawVal : tplVal;
+    }
+    if (typeof tplVal === "string") {
+      return typeof rawVal === "string" ? rawVal : tplVal;
+    }
+    if (Array.isArray(tplVal)) {
+      return Array.isArray(rawVal) ? rawVal.slice() : tplVal.slice();
+    }
+    if (isPlainObject(tplVal)) {
+      var res = {};
+      var key;
+      var src = isPlainObject(rawVal) ? rawVal : {};
+      for (key in tplVal) {
+        if (Object.prototype.hasOwnProperty.call(tplVal, key)) {
+          res[key] = repairAgainstTemplate(src[key], tplVal[key]);
+        }
+      }
+      return res;
+    }
+    return tplVal;
+  }
+
   function migrate(raw) {
     var base = createDefaultState();
     if (!isPlainObject(raw)) {
@@ -169,29 +206,28 @@ window.HoriHori.State = (function () {
       normalizedRaw.prestige.skills = {};
     }
 
-    var merged = deepMerge(base, normalizedRaw);
+    var merged = repairAgainstTemplate(normalizedRaw, base);
     merged.saveVersion = DATA.SAVE_VERSION;
 
-    function sanitizeNumOrInf(val) {
-      if (val === "__INFINITY__" || val === Infinity) {
-        return Infinity;
-      }
-      return (typeof val === "number" && isFinite(val) && val >= 0) ? val : 0;
-    }
-
-    merged.coins = sanitizeNumOrInf(merged.coins);
-    merged.totalEarned = sanitizeNumOrInf(merged.totalEarned);
-    if (raw.runEarned !== undefined) {
-      merged.runEarned = sanitizeNumOrInf(raw.runEarned);
+    merged.coins = Math.max(0, safeNum(merged.coins, 0));
+    merged.totalEarned = Math.max(0, safeNum(merged.totalEarned, 0));
+    if (raw.runEarned !== undefined && raw.runEarned !== null) {
+      merged.runEarned = Math.max(0, safeNum(merged.runEarned, 0));
     } else {
       merged.runEarned = merged.totalEarned;
     }
-    merged.bigBangReached = Boolean(merged.bigBangReached || merged.coins === Infinity || merged.totalEarned === Infinity);
-    merged.depth = (typeof merged.depth === "number" && isFinite(merged.depth) && merged.depth >= 0) ? Math.floor(merged.depth) : 0;
-    merged.lastSavedAt = (typeof merged.lastSavedAt === "number" && isFinite(merged.lastSavedAt) && merged.lastSavedAt > 0) ? merged.lastSavedAt : 0;
+    var bbCount = Math.max(
+      Math.floor(safeNum(merged.bigBangCount, 0)),
+      Math.floor(safeNum(merged.prestige && merged.prestige.bigBangCount, 0))
+    );
+    merged.bigBangCount = Math.max(0, bbCount);
+    merged.prestige.bigBangCount = merged.bigBangCount;
+    merged.bigBangReached = Boolean(merged.bigBangReached || merged.bigBangCount > 0);
+    merged.depth = Math.max(0, Math.floor(safeNum(merged.depth, 0)));
+    merged.lastSavedAt = (typeof merged.lastSavedAt === "number" && Number.isFinite(merged.lastSavedAt) && merged.lastSavedAt > 0) ? merged.lastSavedAt : 0;
 
     var maxHp = getBlockMaxHp(merged.depth, merged);
-    if (typeof merged.currentBlockHp !== "number" || !isFinite(merged.currentBlockHp) || merged.currentBlockHp <= 0 || merged.currentBlockHp > maxHp) {
+    if (typeof merged.currentBlockHp !== "number" || !Number.isFinite(merged.currentBlockHp) || merged.currentBlockHp <= 0 || merged.currentBlockHp > maxHp) {
       merged.currentBlockHp = maxHp;
     }
 
@@ -425,7 +461,10 @@ window.HoriHori.State = (function () {
     current.lastSavedAt = Date.now();
     try {
       window.localStorage.setItem(DATA.SAVE_KEY, JSON.stringify(current, function (k, v) {
-        return v === Infinity ? "__INFINITY__" : v;
+        if (typeof v === "number" && !Number.isFinite(v)) {
+          return 0;
+        }
+        return v;
       }));
     } catch (e) {
       // プライベートモード等では無視
@@ -533,30 +572,38 @@ window.HoriHori.State = (function () {
   }
 
   function getBlockMaxHp(depth, state) {
-    var biome = getBiomeForDepth(depth);
-    var mult = biome.hpMult || 1;
+    var MAX_HP = DATA.MAX_BLOCK_HP || 1e300;
+    var d = Math.max(0, Math.floor(safeNum(depth, 0)));
+    var biome = getBiomeForDepth(d);
+    var mult = safeNum(biome && biome.hpMult, 1);
     var rawHp;
-    if (depth <= 100) {
-      rawHp = Math.max(10, Math.floor(DATA.BLOCK_HP_BASE * Math.pow(DATA.BLOCK_HP_GROWTH, depth) * mult));
+    if (d <= 100) {
+      rawHp = Math.max(10, Math.floor(safeNum(DATA.BLOCK_HP_BASE * Math.pow(DATA.BLOCK_HP_GROWTH, d) * mult, MAX_HP)));
     } else {
-      var base100 = DATA.BLOCK_HP_BASE * Math.pow(DATA.BLOCK_HP_GROWTH, 100);
-      if (depth <= 4000) {
-        rawHp = Math.floor(base100 * Math.pow(depth / 100, DATA.DEEP_HP_POWER) * mult);
+      var base100 = safeNum(DATA.BLOCK_HP_BASE * Math.pow(DATA.BLOCK_HP_GROWTH, 100), 1e30);
+      if (d <= 4000) {
+        rawHp = safeNum(base100 * Math.pow(d / 100, DATA.DEEP_HP_POWER) * mult, MAX_HP);
       } else {
-        var hp4000 = base100 * Math.pow(40, DATA.DEEP_HP_POWER) * 12;
-        rawHp = Math.floor(hp4000 * Math.pow(DATA.INFINITE_HP_GROWTH, depth - 4000));
+        var hp4000 = safeNum(base100 * Math.pow(40, DATA.DEEP_HP_POWER) * 12, MAX_HP);
+        rawHp = safeNum(hp4000 * Math.pow(DATA.INFINITE_HP_GROWTH, d - 4000), MAX_HP);
       }
     }
-    if (state === null) {
-      return rawHp;
+    if (!Number.isFinite(rawHp) || rawHp > MAX_HP) {
+      rawHp = MAX_HP;
     }
-    var reduce = getHpReduceRate(state || get());
-    return Math.max(1, Math.floor(rawHp * (1 - reduce)));
+    rawHp = Math.max(10, Math.floor(safeNum(rawHp, MAX_HP)));
+    if (state === null) {
+      return Math.min(MAX_HP, rawHp);
+    }
+    var reduce = Math.max(0, Math.min(0.99, safeNum(getHpReduceRate(state || get()), 0)));
+    var reducedHp = safeNum(rawHp * (1 - reduce), MAX_HP);
+    return Math.max(1, Math.min(MAX_HP, Math.floor(reducedHp)));
   }
 
   function getBreakReward(depth) {
     var hp = getBlockMaxHp(depth, null);
-    return Math.max(1, Math.floor(Math.pow(hp, DATA.BREAK_REWARD_EXP) * DATA.BREAK_REWARD_COEF));
+    var raw = safeNum(Math.pow(hp, DATA.BREAK_REWARD_EXP) * DATA.BREAK_REWARD_COEF, DATA.MAX_BLOCK_HP || 1e300);
+    return Math.max(1, Math.floor(raw));
   }
 
   function getBlockForDepth(depth) {
@@ -578,7 +625,12 @@ window.HoriHori.State = (function () {
     if (!def) {
       return Infinity;
     }
-    return Math.floor(def.baseCost * Math.pow(def.costGrowth, level));
+    var lv = Math.max(0, Math.floor(safeNum(level, 0)));
+    var raw = def.baseCost * Math.pow(def.costGrowth, lv);
+    if (!Number.isFinite(raw)) {
+      return Infinity;
+    }
+    return Math.floor(raw);
   }
 
   function getCritChance(state) {
@@ -866,37 +918,51 @@ window.HoriHori.State = (function () {
     };
   }
 
-  function getBigBangMultiplier(state) {
+  function getBigBangCoinMultiplier(state) {
     var s = state || get();
-    var count = (s.prestige && s.prestige.bigBangCount) || 0;
-    return count > 0 ? Math.pow(1000, count) : 1;
+    var count = Math.max(
+      Math.floor(safeNum(s && s.bigBangCount, 0)),
+      Math.floor(safeNum(s && s.prestige && s.prestige.bigBangCount, 0))
+    );
+    if (count <= 0) {
+      return 1;
+    }
+    var raw = Math.pow(DATA.BIG_BANG_COIN_MULT_BASE || 10, count);
+    var cap = DATA.MAX_BLOCK_HP || 1e300;
+    return Number.isFinite(raw) ? Math.min(cap, raw) : cap;
+  }
+
+  function getBigBangMultiplier(state) {
+    return getBigBangCoinMultiplier(state);
   }
 
   function getPrestigeMultiplier(state) {
     var s = state || get();
-    var totalStars = (s.prestige && s.prestige.totalStars) || 0;
-    var starGlowLv = getPrestigeSkillLevel(s, "star_glow");
-    var starChainLv = getPrestigeSkillLevel(s, "star_chain");
-    var rebirthAuraLv = getPrestigeSkillLevel(s, "rebirth_aura");
-    var voidStoneLv = getPrestigeSkillLevel(s, "void_stone");
-    var infGateLv = getPrestigeSkillLevel(s, "infinity_gate");
-    var eternalCoreLv = getPrestigeSkillLevel(s, "eternal_core");
+    var totalStars = safeNum(s && s.prestige && s.prestige.totalStars, 0);
+    var starGlowLv = safeNum(getPrestigeSkillLevel(s, "star_glow"), 0);
+    var starChainLv = safeNum(getPrestigeSkillLevel(s, "star_chain"), 0);
+    var rebirthAuraLv = safeNum(getPrestigeSkillLevel(s, "rebirth_aura"), 0);
+    var voidStoneLv = safeNum(getPrestigeSkillLevel(s, "void_stone"), 0);
+    var infGateLv = safeNum(getPrestigeSkillLevel(s, "infinity_gate"), 0);
+    var eternalCoreLv = safeNum(getPrestigeSkillLevel(s, "eternal_core"), 0);
 
-    var starBase = 1 + totalStars * 0.25 * (1 + starChainLv * 0.25);
-    var glowMult = Math.pow(1.6, starGlowLv);
-    var rebirthMult = 1 + ((s.prestige && s.prestige.count) || 0) * 0.25 * rebirthAuraLv;
-    var voidMult = Math.pow(DATA.VOID_STONE_MULT, voidStoneLv);
-    var infGateMult = Math.pow(10, infGateLv);
-    var eternalMult = Math.pow(25, eternalCoreLv);
-    return starBase * glowMult * rebirthMult * voidMult * infGateMult * eternalMult * getBigBangMultiplier(s);
+    var starBase = safeNum(1 + totalStars * 0.25 * (1 + starChainLv * 0.25), 1);
+    var glowMult = safeNum(Math.pow(1.6, starGlowLv), 1);
+    var rebirthMult = safeNum(1 + safeNum(s && s.prestige && s.prestige.count, 0) * 0.25 * rebirthAuraLv, 1);
+    var voidMult = safeNum(Math.pow(DATA.VOID_STONE_MULT, voidStoneLv), 1);
+    var infGateMult = safeNum(Math.pow(10, infGateLv), 1);
+    var eternalMult = safeNum(Math.pow(25, eternalCoreLv), 1);
+    var total = starBase * glowMult * rebirthMult * voidMult * infGateMult * eternalMult;
+    return Number.isFinite(total) ? total : Infinity;
   }
 
   function getPrestigeCoinMultiplier(state) {
     var s = state || get();
-    var hunterLv = getPrestigeSkillLevel(s, "treasure_hunter");
-    var forgeLv = getPrestigeSkillLevel(s, "cosmic_forge");
-    var infGateLv = getPrestigeSkillLevel(s, "infinity_gate");
-    return (1 + hunterLv * 0.25) * Math.pow(3, forgeLv) * Math.pow(10, infGateLv) * getBigBangMultiplier(s);
+    var hunterLv = safeNum(getPrestigeSkillLevel(s, "treasure_hunter"), 0);
+    var forgeLv = safeNum(getPrestigeSkillLevel(s, "cosmic_forge"), 0);
+    var infGateLv = safeNum(getPrestigeSkillLevel(s, "infinity_gate"), 0);
+    var total = (1 + hunterLv * 0.25) * Math.pow(3, forgeLv) * Math.pow(10, infGateLv);
+    return Number.isFinite(total) ? total : Infinity;
   }
 
   function getPotionChargeMultiplier(state) {
@@ -947,9 +1013,13 @@ window.HoriHori.State = (function () {
 
   function getFinalBreakReward(depth, state, buffs) {
     var s = state || get();
-    var base = getBreakReward(depth);
-    var goldMult = getActiveGoldMultiplier(s, buffs);
-    return Math.max(1, Math.round(base * getSellMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeCoinMultiplier(s) * goldMult));
+    var base = safeNum(getBreakReward(depth), 1);
+    var goldMult = safeNum(getActiveGoldMultiplier(s, buffs), 1);
+    var raw = base * safeNum(getSellMultiplier(s), 1) * safeNum(getTreasureMultiplier(s), 1) * safeNum(getTabletMultiplier(s), 1) * safeNum(getPrestigeCoinMultiplier(s), 1) * safeNum(getBigBangCoinMultiplier(s), 1) * goldMult;
+    if (!Number.isFinite(raw)) {
+      return Infinity;
+    }
+    return Math.max(1, Math.round(raw));
   }
 
   function getHelperCost(helperId, count) {
@@ -957,7 +1027,12 @@ window.HoriHori.State = (function () {
     if (!def) {
       return Infinity;
     }
-    return Math.floor(def.baseCost * Math.pow(DATA.HELPER_COST_GROWTH, count));
+    var cnt = Math.max(0, Math.floor(safeNum(count, 0)));
+    var raw = def.baseCost * Math.pow(DATA.HELPER_COST_GROWTH, cnt);
+    if (!Number.isFinite(raw)) {
+      return Infinity;
+    }
+    return Math.floor(raw);
   }
 
   function getHelperMilestoneMultiplier(count, state) {
@@ -1000,10 +1075,11 @@ window.HoriHori.State = (function () {
     if (count <= 0) {
       return 0;
     }
-    var goldMult = getActiveGoldMultiplier(s, buffs);
-    var overchargeMult = getOverchargeMultiplier(buffs);
-    var synergyMult = 1 + getHelperSynergyBonus(helperId, s);
-    return count * def.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult * getHelperCheerMultiplier(s) * getHelperPrestigeDpsMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
+    var goldMult = safeNum(getActiveGoldMultiplier(s, buffs), 1);
+    var overchargeMult = safeNum(getOverchargeMultiplier(buffs), 1);
+    var synergyMult = 1 + safeNum(getHelperSynergyBonus(helperId, s), 0);
+    var rawDps = count * def.baseDps * safeNum(getHelperMilestoneMultiplier(count, s), 1) * synergyMult * safeNum(getHelperCheerMultiplier(s), 1) * safeNum(getHelperPrestigeDpsMultiplier(s), 1) * safeNum(getTreasureMultiplier(s), 1) * safeNum(getTabletMultiplier(s), 1) * safeNum(getPrestigeMultiplier(s), 1) * goldMult * overchargeMult;
+    return Number.isFinite(rawDps) ? rawDps : Infinity;
   }
 
   function getBaseDps(state) {
@@ -1014,13 +1090,14 @@ window.HoriHori.State = (function () {
     var total = 0;
     for (var i = 0; i < DATA.HELPERS.length; i++) {
       var hd = DATA.HELPERS[i];
-      var count = s.helpers[hd.id] || 0;
+      var count = safeNum(s.helpers[hd.id], 0);
       if (count > 0) {
-        var synergyMult = 1 + getHelperSynergyBonus(hd.id, s);
-        total += count * hd.baseDps * getHelperMilestoneMultiplier(count, s) * synergyMult;
+        var synergyMult = 1 + safeNum(getHelperSynergyBonus(hd.id, s), 0);
+        var add = count * hd.baseDps * safeNum(getHelperMilestoneMultiplier(count, s), 1) * synergyMult;
+        total += Number.isFinite(add) ? add : Infinity;
       }
     }
-    return total;
+    return Number.isFinite(total) ? total : Infinity;
   }
 
   function getDps(state, buffs) {
@@ -1029,9 +1106,13 @@ window.HoriHori.State = (function () {
     if (base <= 0) {
       return 0;
     }
-    var goldMult = getActiveGoldMultiplier(s, buffs);
-    var overchargeMult = getOverchargeMultiplier(buffs);
-    return base * getHelperCheerMultiplier(s) * getHelperPrestigeDpsMultiplier(s) * getTreasureMultiplier(s) * getTabletMultiplier(s) * getPrestigeMultiplier(s) * goldMult * overchargeMult;
+    if (!Number.isFinite(base)) {
+      return Infinity;
+    }
+    var goldMult = safeNum(getActiveGoldMultiplier(s, buffs), 1);
+    var overchargeMult = safeNum(getOverchargeMultiplier(buffs), 1);
+    var total = base * safeNum(getHelperCheerMultiplier(s), 1) * safeNum(getHelperPrestigeDpsMultiplier(s), 1) * safeNum(getTreasureMultiplier(s), 1) * safeNum(getTabletMultiplier(s), 1) * safeNum(getPrestigeMultiplier(s), 1) * goldMult * overchargeMult;
+    return Number.isFinite(total) ? total : Infinity;
   }
 
   function getClickPower(state, buffs, comboCount) {
@@ -1070,25 +1151,31 @@ window.HoriHori.State = (function () {
     var dpsWithBuffs = getDps(s, buffs);
     var totalSynergy = getSynergyRate(s) + enchantSynergy;
     var baseClick = (1 + armLv) * pickaxeMultiplier * enchantMult * treasureMult * tabletMult * prestigeMult * tapSkillMult * goldMult * comboMult;
-    return Math.max(1, Math.floor((baseClick + (dpsWithBuffs * totalSynergy)) * enchMult));
+    var rawPower = (safeNum(baseClick, 1) + (safeNum(dpsWithBuffs, 0) * safeNum(totalSynergy, 0))) * safeNum(enchMult, 1);
+    if (!Number.isFinite(rawPower)) {
+      return Infinity;
+    }
+    return Math.max(1, Math.floor(safeNum(rawPower, 1)));
   }
 
   function calcOfflineProgress(state, elapsedSec) {
     var s = state || get();
-    var dps = getDps(s);
-    if (dps <= 0 || elapsedSec < DATA.OFFLINE_MIN_SEC) {
+    var dps = safeNum(getDps(s), 0);
+    var sec = safeNum(elapsedSec, 0);
+    if (dps <= 0 || sec < DATA.OFFLINE_MIN_SEC) {
       return null;
     }
-    var cappedSec = Math.min(elapsedSec, DATA.OFFLINE_CAP_SEC);
+    var cappedSec = Math.min(sec, DATA.OFFLINE_CAP_SEC);
     var effectiveSec = cappedSec <= 3600
       ? cappedSec
       : 3600 + 3600 * Math.log2(cappedSec / 3600);
-    var rate = getOfflineRate(s);
-    var effectiveDamage = dps * effectiveSec * rate;
-    var hp = getBlockMaxHp(s.depth);
-    var rewardPerBlock = getFinalBreakReward(s.depth, s);
-    var blocks = Math.max(1, Math.floor(effectiveDamage / hp));
-    var coins = Math.max(1, Math.floor((effectiveDamage / hp) * rewardPerBlock));
+    var rate = safeNum(getOfflineRate(s), 0.1);
+    var effectiveDamage = safeNum(dps * effectiveSec * rate, 0);
+    var hp = Math.max(1, safeNum(getBlockMaxHp(s.depth, s), 10));
+    var rewardPerBlock = Math.max(1, safeNum(getFinalBreakReward(s.depth, s), 1));
+    var blocksRatio = safeNum(effectiveDamage / hp, 0);
+    var blocks = Math.max(1, Math.floor(blocksRatio));
+    var coins = Math.max(1, Math.floor(safeNum(blocksRatio * rewardPerBlock, 1)));
 
     return {
       elapsedSec: cappedSec,
@@ -1100,35 +1187,40 @@ window.HoriHori.State = (function () {
   }
 
   function calcOfflineReward(dps, elapsedSec) {
-    if (dps <= 0 || elapsedSec <= 0) {
+    var d = safeNum(dps, 0);
+    var sec = safeNum(elapsedSec, 0);
+    if (d <= 0 || sec <= 0) {
       return 0;
     }
-    var capped = Math.min(elapsedSec, DATA.OFFLINE_CAP_SEC);
+    var capped = Math.min(sec, DATA.OFFLINE_CAP_SEC);
     var effectiveSec = capped <= 3600
       ? capped
       : 3600 + 3600 * Math.log2(capped / 3600);
-    return Math.floor(dps * effectiveSec * DATA.OFFLINE_RATE);
+    return Math.floor(safeNum(d * effectiveSec * DATA.OFFLINE_RATE, 0));
   }
 
   function calcNetherStars(totalEarned) {
-    if (totalEarned < DATA.PRESTIGE_MIN_COINS) {
+    var earned = safeNum(totalEarned, 0);
+    if (earned < DATA.PRESTIGE_MIN_COINS) {
       return 0;
     }
-    return Math.floor(Math.pow(totalEarned / DATA.PRESTIGE_MIN_COINS, 0.25));
+    return Math.floor(safeNum(Math.pow(earned / DATA.PRESTIGE_MIN_COINS, 0.25), 0));
   }
 
   function canBuyAnyAbility(state) {
     var s = state || get();
+    var coins = safeNum(s.coins, 0);
     for (var i = 0; i < DATA.ABILITIES.length; i++) {
       var ab = DATA.ABILITIES[i];
       if (!isAbilityUnlocked(s, ab.id)) {
         continue;
       }
-      var lv = (s.abilities && s.abilities[ab.id]) || 0;
+      var lv = safeNum(s.abilities && s.abilities[ab.id], 0);
       if (ab.maxLevel !== null && ab.maxLevel !== undefined && lv >= ab.maxLevel) {
         continue;
       }
-      if (s.coins >= getAbilityCost(ab.id, lv)) {
+      var cost = getAbilityCost(ab.id, lv);
+      if (Number.isFinite(cost) && coins >= cost) {
         return true;
       }
     }
@@ -1137,12 +1229,13 @@ window.HoriHori.State = (function () {
 
   function canBuyAnyPickaxe(state) {
     var s = state || get();
+    var coins = safeNum(s.coins, 0);
     for (var i = 0; i < DATA.PICKAXES.length; i++) {
       var px = DATA.PICKAXES[i];
       if (px.phase > 2) {
         continue;
       }
-      if (px.level > s.pickaxeLevel && s.coins >= px.cost) {
+      if (px.level > s.pickaxeLevel && Number.isFinite(px.cost) && coins >= px.cost) {
         return true;
       }
     }
@@ -1151,10 +1244,12 @@ window.HoriHori.State = (function () {
 
   function canBuyAnyHelper(state) {
     var s = state || get();
+    var coins = safeNum(s.coins, 0);
     for (var i = 0; i < DATA.HELPERS.length; i++) {
       var hd = DATA.HELPERS[i];
-      var count = (s.helpers && s.helpers[hd.id]) || 0;
-      if (s.coins >= getHelperCost(hd.id, count)) {
+      var count = safeNum(s.helpers && s.helpers[hd.id], 0);
+      var cost = getHelperCost(hd.id, count);
+      if (Number.isFinite(cost) && coins >= cost) {
         return true;
       }
     }
@@ -1173,11 +1268,15 @@ window.HoriHori.State = (function () {
     if (starterVillagers > 0) {
       next.helpers.villager = starterVillagers;
     }
-    next.totalEarned = prev.totalEarned;
+    next.totalEarned = safeNum(prev.totalEarned, 0);
     next.runEarned = 0;
     next.gameCleared = prev.gameCleared;
     next.muryotaisuReached = prev.muryotaisuReached;
-    next.bigBangReached = Boolean(prev.bigBangReached);
+    next.bigBangCount = Math.max(
+      Math.floor(safeNum(prev.bigBangCount, 0)),
+      Math.floor(safeNum(prev.prestige && prev.prestige.bigBangCount, 0))
+    );
+    next.bigBangReached = Boolean(prev.bigBangReached || next.bigBangCount > 0);
     next.prestigeUnlockedNotified = true;
     next.prestigeTutorialDone = true;
     next.treasures = Array.isArray(prev.treasures) ? prev.treasures.slice() : [];
@@ -1197,7 +1296,28 @@ window.HoriHori.State = (function () {
     return current;
   }
 
+  function createBigBangResetState(prev) {
+    var prevCount = Math.max(
+      Math.floor(safeNum(prev && prev.bigBangCount, 0)),
+      Math.floor(safeNum(prev && prev.prestige && prev.prestige.bigBangCount, 0))
+    );
+    var nextCount = Math.max(0, prevCount) + 1;
+    var next = createDefaultState();
+    next.introSeen = true;
+    next.tutorialStep = 3;
+    next.bigBangCount = nextCount;
+    next.bigBangReached = true;
+    next.prestige.bigBangCount = nextCount;
+    if (prev && prev.settings) {
+      next.settings = repairAgainstTemplate(prev.settings, next.settings);
+    }
+    current = next;
+    return current;
+  }
+
   return {
+    safeNum: safeNum,
+    isOverflowValue: isOverflowValue,
     load: load,
     save: save,
     reset: reset,
@@ -1232,6 +1352,7 @@ window.HoriHori.State = (function () {
     getPrestigeCoinMultiplier: getPrestigeCoinMultiplier,
     getPotionChargeMultiplier: getPotionChargeMultiplier,
     getOverflowStats: getOverflowStats,
+    getBigBangCoinMultiplier: getBigBangCoinMultiplier,
     getBigBangMultiplier: getBigBangMultiplier,
     getFeverStats: getFeverStats,
     getOfflineRate: getOfflineRate,
@@ -1262,6 +1383,7 @@ window.HoriHori.State = (function () {
     isMissionCompleted: isMissionCompleted,
     getCurrentMission: getCurrentMission,
     createResetRunState: createResetRunState,
+    createBigBangResetState: createBigBangResetState,
     calcOfflineProgress: calcOfflineProgress,
     calcOfflineReward: calcOfflineReward,
     calcNetherStars: calcNetherStars,

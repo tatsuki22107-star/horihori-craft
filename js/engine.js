@@ -50,6 +50,41 @@ window.HoriHori.Engine = (function () {
   var nightBlocksDate = "";
   var isMimicBlock = false;
   var rainbowCreeper = null;
+  var bigBangSequence = {
+    active: false,
+    elapsed: 0,
+    phase: "idle",
+    whiteoutTriggered: false,
+    modalReady: false
+  };
+
+  function resetRuntimeState(s) {
+    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
+    floatingApple = null;
+    potionGauge = 0;
+    overflowCooldown = 0;
+    overflowState.active = false;
+    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
+    comboCount = 0;
+    comboTimer = 0;
+    wallTapTimes = [];
+    blueTorchPhase = "normal";
+    blueTorchRemain = 0;
+    blueTorchCooldown = 0;
+    coinTapCount = 0;
+    coinTapTimer = 0;
+    lucky777TriggeredThisRun = Boolean(s && s.depth >= 777);
+    isMimicBlock = false;
+    rainbowCreeper = null;
+    tntState = { active: false, hits: 0, autoAccum: 0 };
+    bigBangSequence = {
+      active: false,
+      elapsed: 0,
+      phase: "idle",
+      whiteoutTriggered: false,
+      modalReady: false
+    };
+  }
 
   function randRange(min, max) {
     return min + Math.random() * (max - min);
@@ -96,19 +131,61 @@ window.HoriHori.Engine = (function () {
   }
 
   function checkBigBang(s, candidateVal) {
-    if (!s || s.bigBangReached) {
-      return;
+    if (!s || bigBangSequence.active) {
+      return false;
     }
-    if (s.coins === Infinity || s.totalEarned === Infinity || candidateVal === Infinity) {
+    var tap = State.getClickPower(s, activeBuffs, comboCount);
+    var dps = State.getDps(s, activeBuffs);
+    if (
+      State.isOverflowValue(s.coins) ||
+      State.isOverflowValue(s.totalEarned) ||
+      State.isOverflowValue(candidateVal) ||
+      State.isOverflowValue(tap) ||
+      State.isOverflowValue(dps)
+    ) {
+      bigBangSequence = {
+        active: true,
+        elapsed: 0,
+        phase: "collapse",
+        whiteoutTriggered: false,
+        modalReady: false
+      };
+      debugState.autoTap = false;
+      debugState.autoTapAccum = 0;
+      overflowState.active = false;
+      tntState = { active: false, hits: 0, autoAccum: 0 };
       s.bigBangReached = true;
-      Sound.playOverflow();
-      Sound.playFanfare();
+      Sound.playBigBangAlarm();
       if (Render.triggerBigBangCrack) {
         Render.triggerBigBangCrack();
       }
-      pushEvent("big_bang_reached", null);
-      State.save();
+      pushEvent("big_bang_start", null);
+      notifyUI("big_bang_start");
+      return true;
     }
+    return false;
+  }
+
+  function updateBigBangSequence(dt) {
+    if (!bigBangSequence.active) {
+      return false;
+    }
+    bigBangSequence.elapsed += Math.max(0, dt || 0);
+    if (bigBangSequence.elapsed >= 1.2 && !bigBangSequence.whiteoutTriggered) {
+      bigBangSequence.whiteoutTriggered = true;
+      bigBangSequence.phase = "whiteout";
+      Sound.playBigBangFanfare();
+      if (Render.triggerBigBangCosmos) {
+        Render.triggerBigBangCosmos();
+      }
+    }
+    if (bigBangSequence.elapsed >= 2.2 && !bigBangSequence.modalReady) {
+      bigBangSequence.modalReady = true;
+      bigBangSequence.phase = "modal";
+      pushEvent("big_bang_modal", null);
+      notifyUI("big_bang_modal");
+    }
+    return true;
   }
 
   function getCurrentHour() {
@@ -210,24 +287,32 @@ window.HoriHori.Engine = (function () {
   }
 
   function addCoins(s, amount, opts) {
-    if (amount <= 0 || (!isFinite(amount) && amount !== Infinity)) {
+    if (typeof amount !== "number" || Number.isNaN(amount) || amount <= 0) {
+      return;
+    }
+    if (!Number.isFinite(amount)) {
+      checkBigBang(s, amount);
       return;
     }
     var netAmount = amount;
-    if (!(opts && opts.bypassSilverfish) && Array.isArray(s.silverfish) && s.silverfish.length > 0 && isFinite(amount)) {
+    if (!(opts && opts.bypassSilverfish) && Array.isArray(s.silverfish) && s.silverfish.length > 0) {
       var maxSf = DATA.SILVERFISH_MAX_COUNT || 5;
       var sfCount = Math.min(maxSf, s.silverfish.length);
       var rate = DATA.SILVERFISH_ABSORB_RATE || 0.08;
-      var perShare = amount * rate;
+      var perShare = State.safeNum(amount * rate, 0);
       for (var i = 0; i < sfCount; i++) {
-        s.silverfish[i].storedCoins = (s.silverfish[i].storedCoins || 0) + perShare;
+        var nextStored = State.safeNum(s.silverfish[i].storedCoins, 0) + perShare;
+        s.silverfish[i].storedCoins = Number.isFinite(nextStored) ? nextStored : State.safeNum(s.silverfish[i].storedCoins, 0);
       }
-      netAmount = Math.max(0, amount - perShare * sfCount);
+      netAmount = Math.max(0, State.safeNum(amount - perShare * sfCount, 0));
     }
-    if (netAmount > 0 && (isFinite(netAmount) || netAmount === Infinity)) {
-      s.coins += netAmount;
-      s.totalEarned += netAmount;
-      s.runEarned = (typeof s.runEarned === "number" ? s.runEarned : 0) + netAmount;
+    if (netAmount > 0 && Number.isFinite(netAmount)) {
+      var nextCoins = State.safeNum(s.coins, 0) + netAmount;
+      var nextTotal = State.safeNum(s.totalEarned, 0) + netAmount;
+      var nextRun = State.safeNum(s.runEarned, 0) + netAmount;
+      s.coins = Number.isFinite(nextCoins) ? nextCoins : (DATA.BIG_BANG_THRESHOLD || 1e305);
+      s.totalEarned = Number.isFinite(nextTotal) ? nextTotal : (DATA.BIG_BANG_THRESHOLD || 1e305);
+      s.runEarned = Number.isFinite(nextRun) ? nextRun : (DATA.BIG_BANG_THRESHOLD || 1e305);
       checkBigBang(s, netAmount);
     }
   }
@@ -705,7 +790,7 @@ window.HoriHori.Engine = (function () {
 
   function usePotion(choice) {
     Sound.unlock();
-    if (potionGauge < 100) {
+    if (bigBangSequence.active || potionGauge < 100) {
       return false;
     }
     if (choice !== "apple" && choice !== "tnt" && choice !== "overcharge") {
@@ -726,6 +811,9 @@ window.HoriHori.Engine = (function () {
 
   function handleTap(canvasX, canvasY) {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return;
+    }
     var s = State.get();
 
     if (rainbowCreeper) {
@@ -874,17 +962,31 @@ window.HoriHori.Engine = (function () {
     comboTimer = 1.0;
 
     var blockDef = State.getBlockForDepth(s.depth);
+    var maxHp = State.getBlockMaxHp(s.depth, s);
+    if (!Number.isFinite(s.currentBlockHp) || s.currentBlockHp <= 0) {
+      s.currentBlockHp = maxHp;
+    }
     var clickPower = State.getClickPower(s, activeBuffs, comboCount);
+    if (!Number.isFinite(clickPower) || State.isOverflowValue(clickPower)) {
+      checkBigBang(s, clickPower);
+      return;
+    }
 
     var isCrit = Math.random() < State.getCritChance(s);
     var rawDamage = isCrit ? Math.round(clickPower * State.getCritMultiplier(s)) : clickPower;
-    var actualDamage = Math.min(s.currentBlockHp, rawDamage);
+    if (!Number.isFinite(rawDamage)) {
+      checkBigBang(s, rawDamage);
+      return;
+    }
+    var actualDamage = Math.min(s.currentBlockHp, Math.max(1, rawDamage));
 
-    s.currentBlockHp -= actualDamage;
+    s.currentBlockHp = Math.max(0, State.safeNum(s.currentBlockHp - actualDamage, 0));
     potionGauge = Math.min(100, potionGauge + 0.45 * State.getPotionChargeMultiplier(s));
 
     var dmgStr = Format.formatNumber(rawDamage, s.settings.hiraganaMode);
-    checkBigBang(s, rawDamage);
+    if (checkBigBang(s, rawDamage)) {
+      return;
+    }
     Render.triggerHit(canvasX, canvasY, dmgStr, blockDef.particleColors, isCrit);
     if (isCrit) {
       Sound.playCritHit();
@@ -908,11 +1010,15 @@ window.HoriHori.Engine = (function () {
 
   function processAutoMining(dt) {
     var s = State.get();
-    if (overflowState.active || State.isSealedBedrock(s)) {
+    if (bigBangSequence.active || overflowState.active || State.isSealedBedrock(s)) {
       return false;
     }
     var dps = State.getDps(s, activeBuffs);
     if (dps <= 0) {
+      return false;
+    }
+    if (!Number.isFinite(dps) || State.isOverflowValue(dps)) {
+      checkBigBang(s, dps);
       return false;
     }
 
@@ -961,9 +1067,13 @@ window.HoriHori.Engine = (function () {
     }
 
     if (damageBudget > 0 && !tntState.active) {
-      var curMaxHp = State.getBlockMaxHp(s.depth);
+      var curMaxHp = Math.max(1, State.safeNum(State.getBlockMaxHp(s.depth, s), 10));
       var curReward = State.getFinalBreakReward(s.depth, s, activeBuffs);
-      var extraCoins = Math.floor((damageBudget / curMaxHp) * curReward);
+      if (!Number.isFinite(curReward)) {
+        checkBigBang(s, curReward);
+        return true;
+      }
+      var extraCoins = Math.floor(State.safeNum((damageBudget / curMaxHp) * curReward, 0));
 
       if (extraCoins > 0) {
         addCoins(s, extraCoins);
@@ -1060,6 +1170,9 @@ window.HoriHori.Engine = (function () {
 
   function buyAbility(abilityId) {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return false;
+    }
     var s = State.get();
     var def = State.getAbilityDef(abilityId);
     if (!def) {
@@ -1076,11 +1189,11 @@ window.HoriHori.Engine = (function () {
     }
 
     var cost = State.getAbilityCost(abilityId, currentLv);
-    if (s.coins < cost) {
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(s.coins) || s.coins < cost) {
       return false;
     }
 
-    s.coins -= cost;
+    s.coins = Math.max(0, State.safeNum(s.coins - cost, 0));
     s.abilities[abilityId] = currentLv + 1;
     if (abilityId === "hpReduce") {
       s.currentBlockHp = Math.min(s.currentBlockHp, State.getBlockMaxHp(s.depth, s));
@@ -1095,6 +1208,9 @@ window.HoriHori.Engine = (function () {
 
   function buyPickaxe(level) {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return false;
+    }
     var s = State.get();
     var target = DATA.PICKAXES[level];
     if (!target || target.phase > 2) {
@@ -1103,11 +1219,11 @@ window.HoriHori.Engine = (function () {
     if (level <= s.pickaxeLevel) {
       return false;
     }
-    if (s.coins < target.cost) {
+    if (!Number.isFinite(target.cost) || target.cost < 0 || !Number.isFinite(s.coins) || s.coins < target.cost) {
       return false;
     }
 
-    s.coins -= target.cost;
+    s.coins = Math.max(0, State.safeNum(s.coins - target.cost, 0));
     s.pickaxeLevel = level;
 
     checkMissionsAndClear(s);
@@ -1119,6 +1235,9 @@ window.HoriHori.Engine = (function () {
 
   function buyHelper(helperId) {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return false;
+    }
     var s = State.get();
     var def = State.getHelperDef(helperId);
     if (!def) {
@@ -1126,11 +1245,11 @@ window.HoriHori.Engine = (function () {
     }
     var count = (s.helpers && s.helpers[helperId]) || 0;
     var cost = State.getHelperCost(helperId, count);
-    if (s.coins < cost) {
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(s.coins) || s.coins < cost) {
       return false;
     }
 
-    s.coins -= cost;
+    s.coins = Math.max(0, State.safeNum(s.coins - cost, 0));
     s.helpers[helperId] = count + 1;
     State.syncUnlockedAbilities(s);
     if (Render.triggerHelperSpawn) {
@@ -1146,6 +1265,9 @@ window.HoriHori.Engine = (function () {
 
   function doPrestige() {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return false;
+    }
     debugState.autoTap = false;
     debugState.autoTapAccum = 0;
     var s = State.get();
@@ -1160,24 +1282,7 @@ window.HoriHori.Engine = (function () {
     s.prestigeTutorialDone = true;
 
     State.createResetRunState(s);
-    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
-    floatingApple = null;
-    potionGauge = 0;
-    overflowCooldown = 0;
-    overflowState.active = false;
-    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
-    comboCount = 0;
-    comboTimer = 0;
-    wallTapTimes = [];
-    blueTorchPhase = "normal";
-    blueTorchRemain = 0;
-    blueTorchCooldown = 0;
-    coinTapCount = 0;
-    coinTapTimer = 0;
-    lucky777TriggeredThisRun = false;
-    isMimicBlock = false;
-    rainbowCreeper = null;
-    tntState = { active: false, hits: 0, autoAccum: 0 };
+    resetRuntimeState(State.get());
     var tntRange = State.getTntBlocksRange(State.get());
     blocksUntilTnt = randInt(tntRange.min, tntRange.max);
 
@@ -1188,17 +1293,35 @@ window.HoriHori.Engine = (function () {
     return true;
   }
 
+  function confirmBigBangRestart() {
+    Sound.unlock();
+    debugState.autoTap = false;
+    debugState.autoTapAccum = 0;
+    var prev = State.get();
+    var next = State.createBigBangResetState(prev);
+    resetRuntimeState(next);
+    var appleRange = State.getAppleIntervalRange(next);
+    nextAppleTimer = randRange(appleRange.min, appleRange.max);
+    var tntRange = State.getTntBlocksRange(next);
+    blocksUntilTnt = randInt(tntRange.min, tntRange.max);
+    eventQueue.length = 0;
+
+    Sound.playFanfare();
+    Sound.playLevelUp();
+    State.save();
+    notifyUI("big_bang_restarted");
+    return true;
+  }
+
   function doBigBangPrestige() {
-    var s = State.get();
-    if (!s.bigBangReached) {
-      return false;
-    }
-    s.prestige.bigBangCount = (s.prestige.bigBangCount || 0) + 1;
-    return doPrestige();
+    return confirmBigBangRestart();
   }
 
   function buyPrestigeSkill(skillId) {
     Sound.unlock();
+    if (bigBangSequence.active) {
+      return false;
+    }
     var s = State.get();
     var def = State.getPrestigeSkillDef(skillId);
     if (!def) {
@@ -1214,11 +1337,11 @@ window.HoriHori.Engine = (function () {
     }
 
     var cost = State.getPrestigeSkillCost(skillId, lv);
-    if (s.prestige.netherStars < cost) {
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(s.prestige.netherStars) || s.prestige.netherStars < cost) {
       return false;
     }
 
-    s.prestige.netherStars -= cost;
+    s.prestige.netherStars = Math.max(0, Math.floor(State.safeNum(s.prestige.netherStars - cost, 0)));
     s.prestige.skills[skillId] = lv + 1;
 
     // スタートダッシュ・初期村人購入時は現在ランも即引き上げ
@@ -1297,32 +1420,14 @@ window.HoriHori.Engine = (function () {
 
   function resetGame() {
     pendingOfflineReward = null;
-    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
-    floatingApple = null;
-    potionGauge = 0;
-    overflowCooldown = 0;
-    overflowState.active = false;
-    comboCount = 0;
-    comboTimer = 0;
-    wallTapTimes = [];
-    blueTorchPhase = "normal";
-    blueTorchRemain = 0;
-    blueTorchCooldown = 0;
-    coinTapCount = 0;
-    coinTapTimer = 0;
-    lucky777TriggeredThisRun = false;
-    nightBlocksCount = 0;
-    nightBlocksDate = "";
-    isMimicBlock = false;
-    rainbowCreeper = null;
-    nextAppleTimer = randRange(DATA.APPLE_MIN_SEC, DATA.APPLE_MAX_SEC);
-    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
-    blocksUntilTnt = randInt(DATA.TNT_MIN_BLOCKS, DATA.TNT_MAX_BLOCKS);
-    tntState = { active: false, hits: 0, autoAccum: 0 };
-    eventQueue.length = 0;
-
     State.reset();
     var s = State.get();
+    resetRuntimeState(s);
+    nightBlocksCount = 0;
+    nightBlocksDate = "";
+    nextAppleTimer = randRange(DATA.APPLE_MIN_SEC, DATA.APPLE_MAX_SEC);
+    blocksUntilTnt = randInt(DATA.TNT_MIN_BLOCKS, DATA.TNT_MAX_BLOCKS);
+    eventQueue.length = 0;
     Sound.setEnabled(s.settings.sound);
     notifyUI("game_reset");
   }
@@ -1447,6 +1552,27 @@ window.HoriHori.Engine = (function () {
     }
 
     var sBefore = State.get();
+    if (bigBangSequence.active) {
+      updateBigBangSequence(realDt);
+      uiRefreshTimer += realDt;
+      if (uiRefreshTimer >= 0.08) {
+        uiRefreshTimer = 0;
+        notifyUI();
+      }
+      Render.render(sBefore, State.getBlockForDepth(sBefore.depth), State.getBiomeForDepth(sBefore.depth), 4, realDt, {
+        tntState: tntState,
+        floatingApple: floatingApple,
+        feverSpeed: 1.0,
+        overflowState: overflowState,
+        blueTorchPhase: blueTorchPhase,
+        isMimic: isMimicBlock,
+        rainbowCreeper: rainbowCreeper,
+        bigBangSequence: bigBangSequence
+      });
+      rafId = window.requestAnimationFrame(loop);
+      return;
+    }
+
     if (debugState.autoTap && sBefore.introSeen) {
       debugState.autoTapAccum += realDt * 20;
       var center = Render.getBlockCenter ? Render.getBlockCenter() : { x: 160, y: 180 };
@@ -1479,6 +1605,7 @@ window.HoriHori.Engine = (function () {
     }
 
     var s = State.get();
+    checkBigBang(s);
     var maxHp = State.getBlockMaxHp(s.depth, s);
     var blockDef = State.getBlockForDepth(s.depth);
     var biomeDef = State.getBiomeForDepth(s.depth);
@@ -1497,7 +1624,8 @@ window.HoriHori.Engine = (function () {
       overflowState: overflowState,
       blueTorchPhase: blueTorchPhase,
       isMimic: isMimicBlock,
-      rainbowCreeper: rainbowCreeper
+      rainbowCreeper: rainbowCreeper,
+      bigBangSequence: bigBangSequence
     });
     rafId = window.requestAnimationFrame(loop);
   }
@@ -1506,31 +1634,13 @@ window.HoriHori.Engine = (function () {
     uiNotifyCallback = onUpdate;
     var s = State.load();
     Sound.setEnabled(s.settings.sound);
-
+    resetRuntimeState(s);
     var appleRange = State.getAppleIntervalRange(s);
     nextAppleTimer = randRange(appleRange.min, appleRange.max);
-    nextSilverfishTimer = randRange(DATA.SILVERFISH_SPAWN_MIN_SEC || 40, DATA.SILVERFISH_SPAWN_MAX_SEC || 70);
     var tntRange = State.getTntBlocksRange(s);
     blocksUntilTnt = randInt(tntRange.min, tntRange.max);
-    tntState = { active: false, hits: 0, autoAccum: 0 };
-    activeBuffs = { goldenRemain: 0, goldenStacks: 0, enchantedRemain: 0, overchargeRemain: 0 };
-    floatingApple = null;
-    potionGauge = 0;
-    overflowCooldown = 0;
-    overflowState.active = false;
-    comboCount = 0;
-    comboTimer = 0;
-    wallTapTimes = [];
-    blueTorchPhase = "normal";
-    blueTorchRemain = 0;
-    blueTorchCooldown = 0;
-    coinTapCount = 0;
-    coinTapTimer = 0;
-    lucky777TriggeredThisRun = s.depth >= 777;
     nightBlocksCount = 0;
     nightBlocksDate = "";
-    isMimicBlock = false;
-    rainbowCreeper = null;
 
     if (s.lastSavedAt > 0) {
       var elapsedSec = Math.floor((Date.now() - s.lastSavedAt) / 1000);
@@ -1564,6 +1674,9 @@ window.HoriHori.Engine = (function () {
     buyHelper: buyHelper,
     doPrestige: doPrestige,
     doBigBangPrestige: doBigBangPrestige,
+    confirmBigBangRestart: confirmBigBangRestart,
+    getBigBangSequence: function () { return bigBangSequence; },
+    _updateBigBangForTest: updateBigBangSequence,
     buyPrestigeSkill: buyPrestigeSkill,
     markTreasuresRead: markTreasuresRead,
     consumeEvents: consumeEvents,

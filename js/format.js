@@ -12,15 +12,18 @@ window.HoriHori.Format = (function () {
   ];
 
   function formatNumber(value, hiraganaMode) {
-    if (value === Infinity) {
-      return "∞ (オーバーフロー)";
+    if (value === null || value === undefined || typeof value !== "number" || Number.isNaN(value)) {
+      return "0";
     }
-    if (typeof value !== "number" || !isFinite(value) || value <= 0) {
+    if (!Number.isFinite(value)) {
+      return value > 0 ? "∞ OVERFLOW" : "0";
+    }
+    if (value <= 0) {
       return "0";
     }
 
     var n = Math.floor(value);
-    if (value > 0 && value < 1) {
+    if (value < 1) {
       return "0";
     }
     if (n < 10000) {
@@ -29,12 +32,18 @@ window.HoriHori.Format = (function () {
 
     var units = hiraganaMode ? UNITS_HIRA : UNITS_KANJI;
     var exp = Math.floor(Math.log10(value) / 4);
+    if (!Number.isFinite(exp) || exp < 0) {
+      exp = 0;
+    }
     if (exp >= units.length) {
       exp = units.length - 1;
     }
 
     var unitValue = Math.pow(10000, exp);
     var scaled = value / unitValue;
+    if (!Number.isFinite(scaled)) {
+      return "∞ OVERFLOW";
+    }
 
     // 浮動小数点誤差でちょうど10000以上になった場合のみ上の単位へ繰り上げ
     if (scaled >= 10000 && exp < units.length - 1) {

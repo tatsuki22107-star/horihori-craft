@@ -389,10 +389,16 @@ window.HoriHori.Render = (function () {
 
   function triggerBigBangCrack() {
     bigBangCrackTimer = 1.6;
-    shakeTimer = 0.6;
-    explosionFlashTimer = 0.35;
-    triggerRainbowConfetti();
+    shakeTimer = 1.2;
+    explosionFlashTimer = 0.3;
     triggerOverflowExplosion();
+  }
+
+  function triggerBigBangCosmos() {
+    explosionFlashTimer = 0.4;
+    triggerRainbowConfetti();
+    var starCols = ["#ffffff", "#e879f9", "#42f5e6", "#ffe047", "#60a5fa"];
+    spawnParticles(width * 0.5, height * 0.45, starCols, 42, 2.4);
   }
 
   function getWallWidth() {
@@ -1085,17 +1091,42 @@ window.HoriHori.Render = (function () {
     var tntState = extras && extras.tntState;
     var floatingApple = extras && extras.floatingApple;
     var ov = extras && extras.overflowState;
+    var bbSeq = extras && extras.bigBangSequence;
+    var isBbActive = Boolean(bbSeq && bbSeq.active);
+    var isBbCollapse = isBbActive && bbSeq.elapsed < 1.2;
+    var isBbCosmos = isBbActive && bbSeq.elapsed >= 1.2;
     var blueTorchPhase = (extras && extras.blueTorchPhase) || "normal";
     var isMimic = Boolean(extras && extras.isMimic);
     var rainbowCreeper = extras && extras.rainbowCreeper;
     var isOvActive = Boolean(ov && ov.active);
-    var isOvGlitch = isOvActive && ov.elapsed < 0.45;
-    var isOvShattered = isOvActive && ov.elapsed >= 0.45;
+    var isOvGlitch = (isOvActive && ov.elapsed < 0.45) || isBbCollapse;
+    var isOvShattered = (isOvActive && ov.elapsed >= 0.45) || isBbCosmos;
 
     update(dt, biomeDef.id);
     ctx.imageSmoothingEnabled = false;
 
-    drawBackground(biomeDef);
+    if (isBbCosmos) {
+      var spaceGrad = ctx.createLinearGradient(0, 0, 0, height);
+      spaceGrad.addColorStop(0, "#050214");
+      spaceGrad.addColorStop(0.55, "#150938");
+      spaceGrad.addColorStop(1, "#03010a");
+      ctx.fillStyle = spaceGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      var starCols = ["#ffffff", "#42f5e6", "#f0abfc", "#fde047"];
+      for (var stIdx = 0; stIdx < 48; stIdx++) {
+        var stx = ((stIdx * 73 + 19) % Math.max(40, width)) | 0;
+        var sty = ((stIdx * 59 + 11) % Math.max(40, height)) | 0;
+        var stBlink = 0.35 + 0.65 * Math.abs(Math.sin(animClock * 2.8 + stIdx));
+        ctx.globalAlpha = stBlink;
+        ctx.fillStyle = starCols[stIdx % starCols.length];
+        var stSz = stIdx % 5 === 0 ? 4 : 2;
+        ctx.fillRect(stx, sty, stSz, stSz);
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      drawBackground(biomeDef);
+    }
 
     var layout = getBlockLayout();
     var scrollPx = (scrollOffset * layout.size) | 0;
@@ -1402,7 +1433,11 @@ window.HoriHori.Render = (function () {
       ctx.globalAlpha = 1;
     }
 
-    if (explosionFlashTimer > 0) {
+    if (isBbActive && bbSeq.elapsed >= 1.2 && bbSeq.elapsed < 1.65) {
+      var wAlpha = Math.max(0, Math.min(1, 1 - (bbSeq.elapsed - 1.2) / 0.45));
+      ctx.fillStyle = "rgba(255, 255, 255, " + wAlpha.toFixed(2) + ")";
+      ctx.fillRect(0, 0, width, height);
+    } else if (explosionFlashTimer > 0) {
       ctx.fillStyle = "rgba(255, 255, 255, " + (explosionFlashTimer / 0.35 * 0.72).toFixed(2) + ")";
       ctx.fillRect(0, 0, width, height);
     }
@@ -1420,6 +1455,7 @@ window.HoriHori.Render = (function () {
     triggerExplosion: triggerExplosion,
     triggerOverflowExplosion: triggerOverflowExplosion,
     triggerBigBangCrack: triggerBigBangCrack,
+    triggerBigBangCosmos: triggerBigBangCosmos,
     triggerCoinRain: triggerCoinRain,
     triggerLucky777: triggerLucky777,
     triggerShootingStar: triggerShootingStar,

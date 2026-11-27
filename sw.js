@@ -1,4 +1,4 @@
-const CACHE_NAME = "horihori-craft-v13";
+const CACHE_NAME = "horihori-craft-v14";
 const ASSETS = [
   "./",
   "./index.html",
